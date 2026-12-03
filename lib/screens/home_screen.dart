@@ -11,6 +11,7 @@ import '../providers/notification_provider.dart';
 import '../router/app_router.dart';
 import '../theme/app_palette.dart';
 import '../widgets/accessible_tap.dart';
+import '../widgets/home_sections.dart';
 import '../widgets/item_card.dart';
 
 /// Batas lebar layar kecil/besar (dp). Di bawah ini: daftar 1 kolom (HP
@@ -27,30 +28,6 @@ int homeColumnsForWidth(double maxWidth) {
   if (maxWidth < kExtraWideBreakpoint) return 2;
   return 3;
 }
-
-/// Apakah header Beranda disematkan di atas daftar (true) atau ikut menggulir
-/// bersama daftar (false).
-///
-/// Header disematkan hanya bila setelah header masih tersisa ruang daftar
-/// yang layak. Tinggi header diukur dari tampilan sebenarnya dan membesar
-/// mengikuti ukuran font perangkat; konstanta di bawah adalah hasil ukur
-/// (lihat laporan P10).
-bool homeShouldPinHeader({
-  required double availableHeight,
-  required double textScale,
-}) {
-  final headerHeight = kHomeHeaderBaseHeight * (textScale < 1 ? 1 : textScale);
-  return availableHeight >= headerHeight + kHomeMinListHeight;
-}
-
-/// Tinggi header Beranda pada font normal (dp). Terukur pada tes widget:
-/// sekitar 260 dp (font 1x), 355 dp (1,3x), 437 dp (1,6x), 526 dp (2x). Model
-/// linear 270 dp x skala font cukup dekat; selisih kecilnya ditutup oleh
-/// [kHomeMinListHeight].
-const double kHomeHeaderBaseHeight = 270;
-
-/// Tinggi minimum area daftar agar header layak disematkan (dp).
-const double kHomeMinListHeight = 150;
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -82,7 +59,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ownerName: data.ownerName,
       ownerPhone: '',
       status: ItemStatus.available,
-      swatch: const Color(0xFF2F6B4F),
+      swatch: const Color(0xFFF4A27F),
       pickupMethods: data.availablePickupMethods,
       address: '',
       condition: data.condition,
@@ -114,86 +91,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         MediaQuery.textScalerOf(context).scale(36).clamp(36.0, 80.0);
     final chipRowHeight = chipHeight < 48 ? 48.0 : chipHeight;
 
-    // Header (sapaan, pencarian, chip kategori) dipisah dari isi supaya bisa
-    // disematkan di atas daftar (layar cukup tinggi) atau ikut menggulir
-    // (layar pendek: HP landscape, font besar).
+    // Header: sapaan, pencarian, banner, ringkasan, kategori, filter kondisi.
+    // Seluruh Beranda menggulir sebagai satu kolom, sehingga tidak ada
+    // overflow pada layar pendek maupun font besar.
+    final profile = ref.watch(cloudProfileProvider).valueOrNull ?? user;
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Halo, ${user?.firstName ?? 'Teman'} 👋',
-                        style: TextStyle(fontSize: 13.5, color: p.textMuted)),
-                    const SizedBox(height: 2),
-                    Text('Barang siap diberi hidup kedua',
-                        style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: p.text,
-                            height: 1.25)),
-                  ],
-                ),
-              ),
-              AccessibleTap(
-                onTap: () => context.push(AppRoutes.notifications),
-                label: unreadNotifications > 0
-                    ? 'Notifikasi, $unreadNotifications belum dibaca'
-                    : 'Notifikasi',
-                tooltip: 'Notifikasi',
-                borderRadius: BorderRadius.circular(14),
-                child: SizedBox(
-                  width: 44,
-                  height: 44,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                            color: p.surfaceAlt,
-                            borderRadius: BorderRadius.circular(14)),
-                        child: Icon(Icons.notifications_none,
-                            size: 20, color: p.primary),
-                      ),
-                      if (unreadNotifications > 0)
-                        Positioned(
-                          top: 7,
-                          right: 7,
-                          child: Container(
-                            constraints: const BoxConstraints(minWidth: 16),
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            alignment: Alignment.center,
-                            height: 16,
-                            decoration: BoxDecoration(
-                              color: p.danger,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              unreadNotifications > 9
-                                  ? '9+'
-                                  : '$unreadNotifications',
-                              style: TextStyle(
-                                  color: p.onDanger,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          child: HomeTopBar(
+            initials: profile?.initials ?? '?',
+            firstName: profile?.firstName ?? 'Teman',
+            areaLabel: profile?.areaLabel ?? '',
+            unreadNotifications: unreadNotifications,
+            onBellTap: () => context.push(AppRoutes.notifications),
+            onLocationTap: () => context.go(AppRoutes.profile),
           ),
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
         // Search
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -211,9 +127,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onSubmitted: (_) => FocusScope.of(context).unfocus(),
             style: TextStyle(color: p.text),
             decoration: InputDecoration(
-              hintText: 'Cari barang, mis. meja belajar…',
+              hintText: 'Cari barang di sekitar kamu...',
               hintStyle: TextStyle(color: p.textMuted),
-              prefixIcon: Icon(Icons.search, color: p.textMuted, size: 18),
+              prefixIcon:
+                  Icon(Icons.search_rounded, color: p.textMuted, size: 22),
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
@@ -226,23 +143,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           _condition = 'Semua';
                         });
                       },
-                      icon: Icon(Icons.close, color: p.textMuted, size: 18),
+                      icon: Icon(Icons.close_rounded,
+                          color: p.textMuted, size: 20),
                     ),
               filled: true,
               fillColor: p.surface,
-              contentPadding: const EdgeInsets.symmetric(vertical: 4),
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(28),
                 borderSide: BorderSide(color: p.border),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(28),
                 borderSide: BorderSide(color: p.border),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(28),
+                borderSide: BorderSide(color: p.primary, width: 1.5),
               ),
             ),
           ),
         ),
+        const SizedBox(height: 4),
+        const SizedBox(height: 18),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Semantics(
+            header: true,
+            child: Text('Kategori',
+                style: TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w800, color: p.text)),
+          ),
+        ),
         const SizedBox(height: 10),
+        CategoryTileRow(
+          categories: cats,
+          selected: _cat,
+          onSelected: (c) => setState(() => _cat = c),
+        ),
+        const SizedBox(height: 6),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Text('Kondisi barang',
@@ -274,7 +213,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: active ? p.primary : p.surface,
+                    color: active ? p.primarySoft : p.surface,
                     borderRadius: BorderRadius.circular(30),
                     border: Border.all(color: active ? p.primary : p.border),
                   ),
@@ -282,56 +221,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: active ? p.onPrimary : p.textMuted)),
+                          color: active ? p.primary : p.textMuted)),
                 ),
               );
             },
           ),
         ),
-        const SizedBox(height: 14),
-        // Category chips. Tinggi chip ikut membesar bila ukuran font HP
-        // diperbesar, dan area sentuh minimal 48 dp.
-        SizedBox(
-          height: chipRowHeight,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: cats.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, i) {
-              final active = cats[i] == _cat;
-              return AccessibleTap(
-                onTap: () => setState(() => _cat = cats[i]),
-                label: 'Filter kategori ${cats[i]}',
-                selected: active,
-                radio: true,
-                borderRadius: BorderRadius.circular(30),
-                child: Container(
-                  height: chipHeight,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: active ? p.primary : p.surface,
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: active ? p.primary : p.border),
-                  ),
-                  child: Text(
-                    cats[i],
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: active ? p.onPrimary : p.textMuted,
-                    ),
-                  ),
-                ),
-              );
-            },
+        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Semantics(
+            header: true,
+            child: Text('Barang di sekitar',
+                style: TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w800, color: p.text)),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
       ],
     );
-
     // Isi di bawah header. [embedded] = true bila seluruh Beranda sedang
     // menggulir (mode layar pendek): isi tidak boleh punya scroll sendiri.
     Widget body({required bool embedded}) {
@@ -394,37 +302,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return SafeArea(
       bottom: false,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final pinned = homeShouldPinHeader(
-            availableHeight: constraints.maxHeight,
-            textScale: MediaQuery.textScalerOf(context).scale(1),
-          );
-          if (pinned) {
-            // Tampilan HP biasa: header tetap di atas, hanya daftar yang
-            // menggulir (perilaku semula).
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                header,
-                Expanded(child: body(embedded: false)),
-              ],
-            );
-          }
-          // Layar terlalu pendek untuk header + daftar sekaligus: seluruh
-          // Beranda menggulir, sehingga tidak ada overflow dan daftar tetap
-          // bisa dijangkau.
-          return SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                header,
-                body(embedded: true),
-              ],
-            ),
-          );
-        },
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            header,
+            body(embedded: true),
+          ],
+        ),
       ),
     );
   }
@@ -480,27 +366,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           );
         }
 
-        // Kartu foto-first memerlukan tinggi berdasarkan lebar aktual sel;
-        // ruang teks ikut membesar sesuai skala font agar grid tidak overflow.
-        final cellWidth = (constraints.maxWidth - (columns - 1) * 16) / columns;
-        final textScale = MediaQuery.textScalerOf(context).scale(1);
-        final cellHeight =
-            (cellWidth * 0.75 + 150 * textScale).clamp(250.0, 900.0);
-        return GridView.builder(
-          keyboardDismissBehavior: dismiss,
-          shrinkWrap: embedded,
-          physics: embedded ? const NeverScrollableScrollPhysics() : null,
+        // Grid dibuat per baris dengan IntrinsicHeight: kartu satu baris
+        // otomatis sama tinggi mengikuti isinya yang terpanjang, tanpa tinggi
+        // tetap yang bisa overflow atau menyisakan ruang kosong.
+        final rows = <Widget>[];
+        for (var start = 0; start < items.length; start += columns) {
+          final chunk = items.skip(start).take(columns).toList();
+          rows.add(IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var j = 0; j < columns; j++) ...[
+                  if (j > 0) const SizedBox(width: 16),
+                  Expanded(
+                    child: j < chunk.length
+                        ? _buildItemCard(chunk[j])
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ));
+        }
+        final grid = Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: 16,
-            // Kartu sudah punya jarak bawah 14 dp sendiri.
-            mainAxisSpacing: 0,
-            mainAxisExtent: cellHeight,
-          ),
-          itemCount: items.length,
-          itemBuilder: (_, i) => _buildItemCard(items[i]),
+          child: Column(children: rows),
         );
+        return embedded
+            ? grid
+            : SingleChildScrollView(
+                keyboardDismissBehavior: dismiss, child: grid);
       },
     );
   }

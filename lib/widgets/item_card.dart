@@ -4,7 +4,6 @@ import '../business/share_formatter.dart';
 import '../models/item.dart';
 import '../theme/app_palette.dart';
 import 'accessible_tap.dart';
-import 'badges.dart';
 import 'photo_placeholder.dart';
 
 class ItemCard extends StatelessWidget {
@@ -20,6 +19,12 @@ class ItemCard extends StatelessWidget {
       '${ShareFormatter.priceLabel(listingType: item.listingType, price: item.price)}. '
       'Status ${item.status.label.toLowerCase()}. '
       'Pemberi ${item.ownerName}. Ketuk dua kali untuk membuka detail.';
+
+  /// Teks harga di kartu: "Gratis" atau "Tebus Rp15.000".
+  static String priceText(Item item) =>
+      item.listingType == ListingType.tebusMurah
+          ? 'Tebus ${ShareFormatter.formatRupiah(item.price)}'
+          : 'Gratis';
 
   @override
   Widget build(BuildContext context) {
@@ -50,46 +55,9 @@ class ItemCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final category = Text(
-                          item.category,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 11.5,
-                              color: p.textMuted,
-                              fontWeight: FontWeight.w600),
-                        );
-                        if (constraints.maxWidth < 150) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              category,
-                              Align(
-                                alignment: Alignment.centerRight,
-                                child: StatusBadge(status: item.status),
-                              ),
-                            ],
-                          );
-                        }
-                        return Row(
-                          children: [
-                            Expanded(child: category),
-                            const SizedBox(width: 8),
-                            StatusBadge(status: item.status),
-                          ],
-                        );
-                      },
-                    ),
-                    if (item.address.trim().isNotEmpty) ...[
-                      const SizedBox(height: 5),
-                      Text(item.address,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11.5, color: p.textMuted)),
-                    ],
-                    const SizedBox(height: 7),
+                    // Urutan: nama barang, kategori, harga, kondisi, pemberi.
+                    // Katalog hanya berisi barang tersedia, jadi lencana
+                    // status tidak ditampilkan di sini.
                     Text(
                       item.title,
                       maxLines: 2,
@@ -100,34 +68,53 @@ class ItemCard extends StatelessWidget {
                           height: 1.25,
                           color: p.text),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.category,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 11.5,
+                          color: p.textMuted,
+                          fontWeight: FontWeight.w600),
+                    ),
+                    if (item.address.trim().isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(item.address,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: p.textMuted)),
+                    ],
+                    const SizedBox(height: 8),
+                    Text(
+                      priceText(item),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: p.primary),
+                    ),
+                    const SizedBox(height: 4),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            ShareFormatter.priceLabel(
-                                listingType: item.listingType,
-                                price: item.price),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                                color: p.primary),
-                          ),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(Icons.verified_outlined,
+                              size: 13, color: p.textMuted),
                         ),
-                        const SizedBox(width: 6),
-                        Flexible(
+                        const SizedBox(width: 4),
+                        // Tidak dipotong: bila sempit, teks turun ke baris
+                        // berikutnya.
+                        Expanded(
                           child: Text(item.condition,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.end,
                               style:
-                                  TextStyle(fontSize: 11, color: p.textMuted)),
+                                  TextStyle(fontSize: 12, color: p.textMuted)),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
                         Icon(Icons.person_outline,
@@ -136,6 +123,7 @@ class ItemCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             item.ownerName,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style:
                                 TextStyle(fontSize: 12.5, color: p.textMuted),

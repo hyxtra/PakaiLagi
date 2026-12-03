@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/chat_message.dart';
 import '../repositories/firebase_repository.dart';
 import '../services/firebase_auth_service.dart';
+import '../services/stream_retry.dart';
 
 // =============================================================================
 // chat_provider.dart
@@ -15,7 +16,9 @@ import '../services/firebase_auth_service.dart';
 final chatThreadsProvider = StreamProvider<List<ChatThread>>((ref) {
   final firebaseUser = ref.watch(firebaseAuthStateProvider).valueOrNull;
   if (firebaseUser == null) return Stream.value(const []);
-  return ref.watch(firebaseRepositoryProvider).getMyChatThreads(firebaseUser.uid);
+  return ref
+      .watch(firebaseRepositoryProvider)
+      .getMyChatThreads(firebaseUser.uid);
 });
 
 /// Detail metadata satu room chat `{itemId}_{requesterId}`.
@@ -24,7 +27,8 @@ final chatThreadByIdProvider =
     StreamProvider.autoDispose.family<ChatThread?, String>((ref, chatId) {
   final firebaseUser = ref.watch(firebaseAuthStateProvider).valueOrNull;
   if (firebaseUser == null) return Stream.value(null);
-  return ref.watch(firebaseRepositoryProvider).getChatThreadById(chatId);
+  final repository = ref.watch(firebaseRepositoryProvider);
+  return retryOnPermissionDenied(() => repository.getChatThreadById(chatId));
 });
 
 /// Stream pesan realtime di dalam satu room chat.
@@ -32,9 +36,17 @@ final chatMessagesProvider =
     StreamProvider.autoDispose.family<List<ChatMessage>, String>((ref, chatId) {
   final firebaseUser = ref.watch(firebaseAuthStateProvider).valueOrNull;
   if (firebaseUser == null) return Stream.value(const []);
-  return ref
-      .watch(firebaseRepositoryProvider)
-      .getChatMessages(chatId, currentUserId: firebaseUser.uid);
+  // Room chat baru ada setelah pesan pertama terkirim. Selama belum ada,
+  // aturan server menolak pembacaan subkoleksi pesannya ("akses ditolak").
+  // Maka pesan baru dibaca setelah dokumen room-nya benar-benar ada.
+  final roomExists = ref.watch(chatThreadByIdProvider(chatId)
+      .select((thread) => thread.valueOrNull != null));
+  if (!roomExists) return Stream.value(const []);
+  final repository = ref.watch(firebaseRepositoryProvider);
+  return retryOnPermissionDenied(() => repository.getChatMessages(
+        chatId,
+        currentUserId: firebaseUser.uid,
+      ));
 });
 
 /// Total pesan belum dibaca di seluruh percakapan user aktif (badge nav bar).

@@ -242,9 +242,8 @@ class FirebaseRepository {
     if (status == ItemStatusRules.completed &&
         acceptedRequesterId != null &&
         acceptedRequesterId.isNotEmpty) {
-      final title = (itemTitle != null && itemTitle.isNotEmpty)
-          ? itemTitle
-          : 'barang';
+      final title =
+          (itemTitle != null && itemTitle.isNotEmpty) ? itemTitle : 'barang';
       unawaited(_firestore
           .collection(_notificationsCollection)
           .add(_notificationData(
@@ -686,8 +685,7 @@ class FirebaseRepository {
         'ownerId': ownerId,
         'ownerName': ownerName.isNotEmpty ? ownerName : 'Pemberi',
         'requesterId': requesterId,
-        'requesterName':
-            requesterName.isNotEmpty ? requesterName : 'Pengguna',
+        'requesterName': requesterName.isNotEmpty ? requesterName : 'Pengguna',
         'participants': [ownerId, requesterId],
         'lastMessage': trimmed,
         'lastSenderId': senderId,

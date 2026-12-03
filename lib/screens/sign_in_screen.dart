@@ -45,7 +45,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   void initState() {
     super.initState();
-    final pendingEmail = ref.read(authProvider.notifier).pendingVerificationEmail;
+    final pendingEmail =
+        ref.read(authProvider.notifier).pendingVerificationEmail;
     if (pendingEmail != null && pendingEmail.trim().isNotEmpty) {
       _pendingVerificationEmail = pendingEmail.trim();
     }
@@ -133,8 +134,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       if (!mounted) return;
       showAppSnackBar(
         messenger,
-        friendlyError(error,
-            fallback: 'Gagal masuk dengan Google. Coba lagi.'),
+        friendlyError(error, fallback: 'Gagal masuk dengan Google. Coba lagi.'),
         isError: true,
       );
     } finally {
@@ -187,7 +187,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       showAppSnackBar(
         messenger,
         friendlyError(error,
-            fallback: 'Gagal ${isLogin ? 'masuk' : 'membuat akun'}. Coba lagi.'),
+            fallback:
+                'Gagal ${isLogin ? 'masuk' : 'membuat akun'}. Coba lagi.'),
         isError: true,
       );
     } finally {
@@ -239,7 +240,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       if (!mounted) return;
       showAppSnackBar(
         messenger,
-        friendlyError(error, fallback: 'Gagal mengirim ulang email verifikasi.'),
+        friendlyError(error,
+            fallback: 'Gagal mengirim ulang email verifikasi.'),
         isError: true,
       );
     } finally {
@@ -366,8 +368,8 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
               Text(
                 'Buka kotak masuk (atau folder Spam), klik tautan verifikasi di email tersebut, lalu tekan tombol di bawah untuk masuk.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 13, color: p.textMuted, height: 1.45),
+                style:
+                    TextStyle(fontSize: 13, color: p.textMuted, height: 1.45),
               ),
               const SizedBox(height: 20),
               SizedBox(
@@ -402,8 +404,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 width: double.infinity,
                 height: 46,
                 child: OutlinedButton(
-                  onPressed:
-                      (_busy || _resendCooldown > 0) ? null : _resendVerification,
+                  onPressed: (_busy || _resendCooldown > 0)
+                      ? null
+                      : _resendVerification,
                   style: OutlinedButton.styleFrom(
                     side: BorderSide(color: p.border),
                     shape: RoundedRectangleBorder(
@@ -626,8 +629,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             Text(
               'Dengan melanjutkan, kamu menyetujui Ketentuan Layanan & Kebijakan Privasi PakaiLagi.',
               textAlign: TextAlign.center,
-              style:
-                  TextStyle(fontSize: 12.5, color: p.textMuted, height: 1.5),
+              style: TextStyle(fontSize: 12.5, color: p.textMuted, height: 1.5),
             ),
           ],
         ),

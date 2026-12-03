@@ -7,6 +7,7 @@ import '../models/item_model.dart';
 import '../models/app_user.dart';
 import '../models/cloud_pickup_request.dart';
 import '../services/firebase_auth_service.dart';
+import '../services/stream_retry.dart';
 import '../services/user_messages.dart';
 
 export '../services/user_messages.dart' show WriteOutcome;
@@ -37,8 +38,12 @@ export '../services/user_messages.dart' show WriteOutcome;
 /// Firebase (anonim) dipastikan ada. Tombol "Coba lagi" yang meng-invalidate
 /// provider ini sekaligus mengulang proses login bila sebelumnya gagal.
 final cloudItemsStreamProvider = StreamProvider<List<ItemModel>>((ref) async* {
-  await ref.watch(firebaseAuthServiceProvider).ensureSignedIn();
-  yield* ref.watch(firebaseRepositoryProvider).getCloudItems();
+  final user = await ref.watch(firebaseAuthServiceProvider).ensureSignedIn();
+  // Pastikan token login sudah siap sebelum kueri pertama dikirim.
+  await user.getIdToken();
+  final repository = ref.watch(firebaseRepositoryProvider);
+  // Bila server sempat menolak tepat setelah login, ulangi otomatis.
+  yield* retryOnPermissionDenied(repository.getCloudItems);
 });
 
 /// Daftar barang milik user Firebase aktif, realtime dari Firestore.

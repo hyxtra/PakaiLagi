@@ -23,7 +23,8 @@ class InboxScreen extends ConsumerWidget {
     final p = context.palette;
     final threadsState = ref.watch(chatThreadsProvider);
     final currentUid = ref.watch(currentFirebaseUidProvider) ?? '';
-    final cloudItems = ref.watch(cloudItemsStreamProvider).valueOrNull ?? const [];
+    final cloudItems =
+        ref.watch(cloudItemsStreamProvider).valueOrNull ?? const [];
     final itemById = {for (final it in cloudItems) it.id: it};
 
     return SafeArea(
@@ -243,7 +244,7 @@ class _ThreadTile extends ConsumerWidget {
             : data.status == 'reserved'
                 ? ItemStatus.reserved
                 : ItemStatus.available,
-        swatch: const Color(0xFF2F6B4F),
+        swatch: const Color(0xFFF4A27F),
         pickupMethods: data.availablePickupMethods,
         address: data.areaLabel,
         condition: data.condition,

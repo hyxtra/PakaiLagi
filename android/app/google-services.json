@@ -14,11 +14,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "772093175926-ggqkld5ciof17j352ctn5mvt218e2br1.apps.googleusercontent.com",
+          "client_id": "772093175926-bk31nfssb71c8j7p2qpvcbu60cca0ukc.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.pakailagi.pakailagi",
-            "certificate_hash": "f51989e9cc13cf5a353464436e5030882e1999e5"
+            "certificate_hash": "94e80a0f8f0084b848b33d14065c8f1d544abc54"
           }
         },
         {

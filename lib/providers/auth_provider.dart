@@ -155,7 +155,8 @@ class AuthNotifier extends StateNotifier<AppUser?> {
   /// verifikasi email. Mengembalikan true jika sudah terverifikasi dan masuk.
   Future<bool> completeEmailVerification() async {
     final refreshed = await _authService!.reloadCurrentUser();
-    if (refreshed == null || !FirebaseAuthService.isAccountVerified(refreshed)) {
+    if (refreshed == null ||
+        !FirebaseAuthService.isAccountVerified(refreshed)) {
       return false;
     }
     state = await _loadProfile(refreshed);

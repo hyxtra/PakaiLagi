@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../providers/auth_provider.dart';
+import '../pages/splash_page.dart';
 import '../screens/activity_screen.dart';
 import '../screens/inbox_screen.dart';
 import '../screens/location_picker_screen.dart';
@@ -20,6 +21,7 @@ import '../widgets/scaffold_with_nav_bar.dart';
 
 /// Nama path terpusat agar pemanggilan konsisten & bebas typo.
 abstract class AppRoutes {
+  static const splash = '/splash';
   static const signIn = '/signin';
   static const home = '/home';
   static const post = '/post';
@@ -61,11 +63,13 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     navigatorKey: _rootKey,
-    initialLocation: AppRoutes.home,
+    initialLocation: AppRoutes.splash,
     refreshListenable: refresh,
     // Redirect: menjaga URL/route asli. Refresh (web) mempertahankan lokasi
     // terakhir SELAMA user masih login; kalau belum login → paksa ke /signin.
     redirect: (context, state) {
+      // Splash menentukan sendiri tujuan akhirnya (home / signin).
+      if (state.matchedLocation == AppRoutes.splash) return null;
       final loggedIn = ref.read(authProvider) != null;
       final atSignIn = state.matchedLocation == AppRoutes.signIn;
       if (!loggedIn) return atSignIn ? null : AppRoutes.signIn;
@@ -73,6 +77,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(path: AppRoutes.splash, builder: (_, __) => const SplashPage()),
       GoRoute(
         path: AppRoutes.signIn,
         builder: (_, __) => const SignInScreen(),
@@ -93,8 +98,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
-                path: AppRoutes.inbox,
-                builder: (_, __) => const InboxScreen()),
+                path: AppRoutes.inbox, builder: (_, __) => const InboxScreen()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(

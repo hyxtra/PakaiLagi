@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../business/image_base64.dart';
+import '../business/image_compressor.dart';
 
 import '../data/pickup_methods.dart';
 import '../models/app_user.dart';
@@ -18,6 +19,7 @@ import '../providers/cloud_item_provider.dart';
 import '../router/app_router.dart';
 import '../services/user_messages.dart';
 import '../theme/app_palette.dart';
+import '../widgets/blurred_loading_overlay.dart';
 import '../validators/item_validator.dart';
 import '../widgets/accessible_tap.dart';
 import '../widgets/form_field_widget.dart';
@@ -169,8 +171,8 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
       return;
     }
     if (results.isEmpty || !mounted) return;
+    final remaining = ImageBase64.maxPhotoCount - _pickedImages.length;
     setState(() {
-      final remaining = ImageBase64.maxPhotoCount - _pickedImages.length;
       _pickedImages.addAll(results.take(remaining));
       _validationErrors.remove('image');
     });
@@ -281,8 +283,10 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
       // Baca bytes dari XFile (kompatibel web + mobile). Login Firebase
       // dipastikan di repository lewat ensureSignedIn().
       final selectedPhotos = [..._pickedImages];
-      final photoBytes =
-          await Future.wait(selectedPhotos.map((photo) => photo.readAsBytes()));
+      // Foto dikecilkan otomatis agar muat di dokumen Firestore; pengguna tidak
+      // perlu mengatur ukuran sendiri.
+      final photoBytes = await Future.wait(selectedPhotos.map((photo) async =>
+          ImageCompressor.compressToFit(await photo.readAsBytes())));
       final notifier = ref.read(cloudItemNotifierProvider.notifier);
       final commonArgs = (
         title: _titleCtrl.text.trim(),
@@ -428,7 +432,7 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
     // Cek apakah sedang dalam proses publish ke cloud
     final isPublishing = publishState is PublishLoading;
 
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
         bottom: false,
@@ -472,6 +476,14 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
           ],
         ),
       ),
+    );
+
+    return Stack(
+      children: [
+        scaffold,
+        if (isPublishing || _submitting)
+          const BlurredLoadingOverlay(message: 'Menyimpan barang...'),
+      ],
     );
   }
 

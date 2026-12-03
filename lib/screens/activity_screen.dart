@@ -184,9 +184,8 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     }
 
     final allItems = myItemsState.valueOrNull ?? const <ItemModel>[];
-    final activeItems = allItems
-        .where((it) => it.status != ItemStatusRules.completed)
-        .toList();
+    final activeItems =
+        allItems.where((it) => it.status != ItemStatusRules.completed).toList();
 
     if (activeItems.isEmpty) {
       return _emptyState(
@@ -278,18 +277,17 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     final entries = <_HistoryEntry>[];
 
     // 1) Riwayat sebagai Peminta (selesai atau ditolak atau barang dihapus)
-    for (final req in outgoingRequests.valueOrNull ?? const <CloudPickupRequest>[]) {
+    for (final req
+        in outgoingRequests.valueOrNull ?? const <CloudPickupRequest>[]) {
       final model = itemById[req.itemId];
       final isRejected = req.status == 'rejected';
-      final isCompleted =
-          req.status == 'accepted' && model?.status == ItemStatusRules.completed;
-      final isOrphanedNonPending =
-          model == null && req.status != 'pending';
+      final isCompleted = req.status == 'accepted' &&
+          model?.status == ItemStatusRules.completed;
+      final isOrphanedNonPending = model == null && req.status != 'pending';
 
       if (!isRejected && !isCompleted && !isOrphanedNonPending) continue;
 
-      final sortAt =
-          model?.updatedAt ?? req.decidedAt ?? req.createdAt;
+      final sortAt = model?.updatedAt ?? req.decidedAt ?? req.createdAt;
       entries.add(_HistoryEntry(
         isOwner: false,
         isRejected: isRejected,
@@ -592,7 +590,8 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
             const SizedBox(height: 6),
             Text(subtitle,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: p.textMuted, height: 1.4)),
+                style:
+                    TextStyle(fontSize: 13, color: p.textMuted, height: 1.4)),
           ],
         ),
       ),
@@ -667,8 +666,10 @@ class _RequesterTransactionCard extends StatelessWidget {
 
     final (String badgeText, Color badgeColor) = switch (request.status) {
       'rejected' => ('DITOLAK', p.danger),
-      'accepted' when itemStatus == ItemStatus.completed =>
-        ('SELESAI', p.statusCompleted),
+      'accepted' when itemStatus == ItemStatus.completed => (
+          'SELESAI',
+          p.statusCompleted
+        ),
       'accepted' => ('DISETUJUI', p.accentText),
       _ => ('MENUNGGU', p.primary),
     };
@@ -778,12 +779,14 @@ class _RequesterTransactionCard extends StatelessWidget {
                     onPressed: () =>
                         context.push(AppRoutes.itemDetail(itemModel!.id)),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: request.status == 'accepted' && !isHistory
-                          ? p.primary
-                          : p.surfaceAlt,
-                      foregroundColor: request.status == 'accepted' && !isHistory
-                          ? p.onPrimary
-                          : p.text,
+                      backgroundColor:
+                          request.status == 'accepted' && !isHistory
+                              ? p.primary
+                              : p.surfaceAlt,
+                      foregroundColor:
+                          request.status == 'accepted' && !isHistory
+                              ? p.onPrimary
+                              : p.text,
                       elevation: 0,
                       minimumSize: const Size(0, 44),
                       shape: RoundedRectangleBorder(
@@ -1093,12 +1096,11 @@ Item _cloudToItem(ItemModel data) => Item(
       ownerName: data.ownerName,
       ownerPhone: '',
       status: _parseStatus(data.status),
-      swatch: const Color(0xFF2F6B4F),
+      swatch: const Color(0xFFF4A27F),
       pickupMethods: data.availablePickupMethods,
       address: data.areaLabel,
       condition: data.condition,
       listingType: data.listingType,
       price: data.price,
-      imageUrl:
-          data.imageBase64.isEmpty ? null : 'base64:${data.imageBase64}',
+      imageUrl: data.imageBase64.isEmpty ? null : 'base64:${data.imageBase64}',
     );

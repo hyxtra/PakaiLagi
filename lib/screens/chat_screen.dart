@@ -109,7 +109,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           : cloudItem.status == 'reserved'
               ? ItemStatus.reserved
               : ItemStatus.available,
-      swatch: const Color(0xFF2F6B4F),
+      swatch: const Color(0xFFF4A27F),
       pickupMethods: cloudItem.availablePickupMethods,
       address: cloudItem.areaLabel,
       condition: cloudItem.condition,
@@ -306,7 +306,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     ? displayPeerName.trim()[0].toUpperCase()
                     : '?',
                 style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800, color: p.primary),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: p.primary),
               ),
             ),
             const SizedBox(width: 10),
@@ -419,8 +421,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     required bool isOwner,
   }) {
     final p = context.palette;
-    final headerText =
-        isOwner ? 'Peminta menanyakan barang ini' : 'Kamu menanyakan barang ini';
+    final headerText = isOwner
+        ? 'Peminta menanyakan barang ini'
+        : 'Kamu menanyakan barang ini';
     final priceText = item == null
         ? 'Memuat detail barang…'
         : ShareFormatter.priceLabel(
@@ -453,7 +456,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               ),
               if (item != null)
                 GestureDetector(
-                  onTap: () => context.push(AppRoutes.itemDetail(widget.itemId)),
+                  onTap: () =>
+                      context.push(AppRoutes.itemDetail(widget.itemId)),
                   child: Text(
                     'Lihat Barang ›',
                     style: TextStyle(

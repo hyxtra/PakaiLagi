@@ -47,7 +47,8 @@ List<TransactionStep> buildTransactionSteps({
       TransactionStep(
         shortLabel: 'Ditolak',
         title: 'Pengajuan Ditolak',
-        subtitle: 'Pengajuan tidak disetujui atau barang diberikan ke peminta lain.',
+        subtitle:
+            'Pengajuan tidak disetujui atau barang diberikan ke peminta lain.',
         icon: Icons.cancel_outlined,
         state: StepProgressState.rejected,
         timestamp: request.decidedAt,
@@ -65,7 +66,8 @@ List<TransactionStep> buildTransactionSteps({
 
   // Langkah 2: Persetujuan
   final step2Done = reqAccepted || isReserved || isCompleted;
-  final step2Active = !step2Done && (hasRequest || itemStatus == ItemStatus.available);
+  final step2Active =
+      !step2Done && (hasRequest || itemStatus == ItemStatus.available);
 
   // Langkah 3: Serah Terima
   final step3Done = isCompleted;
@@ -74,8 +76,9 @@ List<TransactionStep> buildTransactionSteps({
   // Langkah 4: Selesai
   final step4Done = isCompleted;
 
-  final methodSuffix =
-      request != null && request.method.isNotEmpty ? ' (${request.method})' : '';
+  final methodSuffix = request != null && request.method.isNotEmpty
+      ? ' (${request.method})'
+      : '';
   final peerLabel = request?.requesterName ?? 'peminta';
 
   return [
@@ -104,7 +107,9 @@ List<TransactionStep> buildTransactionSteps({
       icon: Icons.verified_outlined,
       state: step2Done
           ? StepProgressState.done
-          : (step2Active ? StepProgressState.active : StepProgressState.upcoming),
+          : (step2Active
+              ? StepProgressState.active
+              : StepProgressState.upcoming),
       timestamp: step2Done ? request?.decidedAt : null,
     ),
     TransactionStep(
@@ -120,7 +125,9 @@ List<TransactionStep> buildTransactionSteps({
       icon: Icons.handshake_outlined,
       state: step3Done
           ? StepProgressState.done
-          : (step3Active ? StepProgressState.active : StepProgressState.upcoming),
+          : (step3Active
+              ? StepProgressState.active
+              : StepProgressState.upcoming),
     ),
     TransactionStep(
       shortLabel: 'Selesai',
@@ -130,7 +137,8 @@ List<TransactionStep> buildTransactionSteps({
           : 'Menunggu konfirmasi serah terima selesai.',
       icon: Icons.task_alt_rounded,
       state: step4Done ? StepProgressState.done : StepProgressState.upcoming,
-      timestamp: step4Done ? null : null, // Diisi oleh caller bila ada updatedAt
+      timestamp:
+          step4Done ? null : null, // Diisi oleh caller bila ada updatedAt
     ),
   ];
 }
@@ -175,8 +183,18 @@ List<TransactionStep> buildTransactionStepsWithDates({
 String formatTransactionTimestamp(DateTime? dt) {
   if (dt == null) return '';
   const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
   ];
   final m = months[(dt.month - 1).clamp(0, 11)];
   final hh = dt.hour.toString().padLeft(2, '0');
@@ -493,4 +511,3 @@ class _TimelineRow extends StatelessWidget {
     );
   }
 }
-

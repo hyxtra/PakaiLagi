@@ -59,47 +59,47 @@ class AppPalette extends ThemeExtension<AppPalette> {
   // dihitung dengan rumus relative luminance WCAG.
 
   static const light = AppPalette(
-    bg: Color(0xFFF4EDE4),
-    surface: Color(0xFFFDFCFA),
-    surfaceAlt: Color(0xFFF0E4D4),
-    border: Color(0xFFDFD9CF),
-    text: Color(0xFF1C1310),
-    textMuted: Color(0xFF70635F),
-    primary: Color(0xFF2D1E18),
-    primarySoft: Color(0xFFF0E4D4),
-    onPrimary: Color(0xFFFDFCFA),
-    accent: Color(0xFFD48D31),
-    onAccent: Color(0xFF2D1E18),
-    accentText: Color(0xFF2D1E18),
-    danger: Color(0xFF9D3D2D),
-    onDanger: Color(0xFFFFFFFF), // 4,96:1
-    bubbleMine: Color(0xFF2D1E18),
-    bubbleTheirs: Color(0xFFFDFCFA),
-    statusAvailable: Color(0xFF2D1E18),
-    statusReserved: Color(0xFF8A4B20),
-    statusCompleted: Color(0xFF70635F),
+    bg: Color(0xFFF8F9FA),
+    surface: Color(0xFFFFFFFF),
+    surfaceAlt: Color(0xFFF3F4F6),
+    border: Color(0xFFE5E7EB),
+    text: Color(0xFF111827), // 16,3:1 di atas putih
+    textMuted: Color(0xFF5B6472), // 5,67:1 di atas bg
+    primary: Color(0xFFC2410C), // 5,18:1 dengan teks putih
+    primarySoft: Color(0xFFFDECE6), // peach
+    onPrimary: Color(0xFFFFFFFF),
+    accent: Color(0xFFF25C2A), // coral cerah: hanya untuk isian dekoratif
+    onAccent: Color(0xFF111827), // 5,36:1 di atas coral
+    accentText: Color(0xFF9A3412),
+    danger: Color(0xFFC0392B),
+    onDanger: Color(0xFFFFFFFF), // 5,44:1
+    bubbleMine: Color(0xFFC2410C),
+    bubbleTheirs: Color(0xFFFFFFFF),
+    statusAvailable: Color(0xFF9A3412), // 5,84:1 di atas tint 14%
+    statusReserved: Color(0xFF8A5A00), // 4,86:1
+    statusCompleted: Color(0xFF4B5563), // 6,11:1
   );
 
   static const dark = AppPalette(
-    bg: Color(0xFF17110F),
-    surface: Color(0xFF211916),
-    surfaceAlt: Color(0xFF33251F),
-    border: Color(0xFF493830),
-    text: Color(0xFFF4EDE4),
-    textMuted: Color(0xFFC1B2A8),
-    primary: Color(0xFFE0C4AF),
-    primarySoft: Color(0xFF33251F),
-    onPrimary: Color(0xFF211916),
-    accent: Color(0xFFD48D31),
-    onAccent: Color(0xFF2D1E18),
-    accentText: Color(0xFFF0C27D),
-    danger: Color(0xFFE7836D),
-    onDanger: Color(0xFF211916),
-    bubbleMine: Color(0xFF604333),
-    bubbleTheirs: Color(0xFF2B211D),
-    statusAvailable: Color(0xFFF0C27D),
-    statusReserved: Color(0xFFF0C27D),
-    statusCompleted: Color(0xFFC1B2A8),
+    bg: Color(0xFF0F1115),
+    surface: Color(0xFF181B20),
+    surfaceAlt: Color(0xFF22262D),
+    border: Color(0xFF2E333B),
+    text: Color(0xFFF3F4F6),
+    textMuted: Color(0xFF9CA3AF), // 6,8:1 di atas surface
+    primary: Color(0xFFFF7A45), // 6,68:1 di atas surface
+    primarySoft: Color(0xFF3A2218),
+    onPrimary: Color(0xFF111827), // 6,86:1 di atas primary
+    accent: Color(0xFFF25C2A),
+    onAccent: Color(0xFF111827),
+    accentText: Color(0xFFFF9A70), // 8,31:1
+    danger: Color(0xFFFF8A80),
+    onDanger: Color(0xFF111827), // 8,28:1
+    bubbleMine: Color(0xFF9A3412), // 7,31:1 dengan teks putih
+    bubbleTheirs: Color(0xFF22262D),
+    statusAvailable: Color(0xFFFF7A45),
+    statusReserved: Color(0xFFE0A63C),
+    statusCompleted: Color(0xFF9CA3AF),
   );
 
   /// Warna badge untuk status barang.
