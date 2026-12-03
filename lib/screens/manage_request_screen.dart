@@ -92,7 +92,7 @@ class ManageRequestScreen extends ConsumerWidget {
             : item.status == 'reserved'
                 ? ItemStatus.reserved
                 : ItemStatus.available,
-        swatch: const Color(0xFF2F6B4F),
+        swatch: const Color(0xFFF4A27F),
         pickupMethods: item.availablePickupMethods,
         address: item.areaLabel,
         condition: item.condition,

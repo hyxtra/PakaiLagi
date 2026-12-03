@@ -7,6 +7,7 @@ import '../business/image_base64.dart';
 import '../business/item_ownership.dart';
 import '../business/item_status_rules.dart';
 import '../models/cloud_pickup_request.dart';
+import '../business/share_formatter.dart';
 import '../models/item.dart';
 import '../models/item_model.dart';
 import '../providers/auth_provider.dart';
@@ -19,6 +20,7 @@ import '../services/location_service.dart';
 import '../services/user_messages.dart';
 import '../router/app_router.dart';
 import '../theme/app_palette.dart';
+import '../widgets/blurred_loading_overlay.dart';
 import '../widgets/accessible_tap.dart';
 import '../widgets/badges.dart';
 import '../widgets/photo_placeholder.dart';
@@ -71,9 +73,12 @@ class ItemDetailScreen extends ConsumerWidget {
                   : data.status == 'reserved'
                       ? ItemStatus.reserved
                       : ItemStatus.available,
-              swatch: const Color(0xFF2F6B4F),
+              swatch: const Color(0xFFF4A27F),
               pickupMethods: data.availablePickupMethods,
               address: data.areaLabel,
+              condition: data.condition,
+              listingType: data.listingType,
+              price: data.price,
               imageUrl:
                   data.imageBytes == null ? null : 'base64:${data.imageBase64}',
             ),
@@ -180,7 +185,7 @@ class ItemDetailScreen extends ConsumerWidget {
                       child: SafeArea(
                         child: _circleButton(
                           Icons.arrow_back,
-                          const Color(0xFF1E2621),
+                          const Color(0xFF111827),
                           Colors.white.withValues(alpha: 0.92),
                           () => context.pop(),
                         ),
@@ -193,9 +198,9 @@ class ItemDetailScreen extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(children: [
+                      // Wrap: pada layar sempit lencana turun ke baris berikutnya.
+                      Wrap(spacing: 8, runSpacing: 8, children: [
                         CategoryBadge(category: item.category),
-                        const SizedBox(width: 8),
                         StatusBadge(status: item.status),
                       ]),
                       const SizedBox(height: 14),
@@ -208,6 +213,9 @@ class ItemDetailScreen extends ConsumerWidget {
                                 height: 1.25,
                                 color: p.text)),
                       ),
+                      const SizedBox(height: 16),
+                      _ItemInfoCard(
+                          item: item, postedAt: cloudModel?.createdAt),
                       const SizedBox(height: 20),
                       Semantics(
                         header: true,
@@ -437,10 +445,7 @@ class ItemDetailScreen extends ConsumerWidget {
   }
 
   /// Menandai serah terima selesai (reserved -> completed), satu arah.
-  Future<void> _confirmComplete(
-      BuildContext context,
-      WidgetRef ref,
-      Item item,
+  Future<void> _confirmComplete(BuildContext context, WidgetRef ref, Item item,
       CloudPickupRequest? acceptedRequest) async {
     final p = context.palette;
     final confirmed = await showDialog<bool>(
@@ -619,7 +624,7 @@ class ItemDetailScreen extends ConsumerWidget {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheet) {
-            Future<void> submit() async {
+            Future<void> submitInner() async {
               setSheet(() => sending = true);
               try {
                 if (isCloudItem) {
@@ -658,6 +663,20 @@ class ItemDetailScreen extends ConsumerWidget {
                     friendlyError(error,
                         fallback: 'Gagal mengirim pengajuan. Coba lagi.'),
                     isError: true);
+              }
+            }
+
+            Future<void> submit() async {
+              final entry = OverlayEntry(
+                builder: (_) => const Stack(children: [
+                  BlurredLoadingOverlay(message: 'Mengajukan pengambilan...'),
+                ]),
+              );
+              Overlay.of(ctx, rootOverlay: true).insert(entry);
+              try {
+                await submitInner();
+              } finally {
+                entry.remove();
               }
             }
 
@@ -991,8 +1010,100 @@ class _PickupLocationSection extends ConsumerWidget {
                 icon: const Icon(Icons.map_outlined, size: 19),
                 label: const Text(
                   'Buka Titik di Google Maps',
-                  style: TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w700),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Ringkasan informasi barang: harga, kondisi, metode pengambilan, tanggal.
+class _ItemInfoCard extends StatelessWidget {
+  const _ItemInfoCard({required this.item, this.postedAt});
+
+  final Item item;
+  final DateTime? postedAt;
+
+  static const _months = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli',
+    'Agustus', 'September', 'Oktober', 'November', 'Desember', //
+  ];
+
+  static String _date(DateTime d) {
+    final local = d.toLocal();
+    return '${local.day} ${_months[local.month - 1]} ${local.year}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final isTebus = item.listingType == ListingType.tebusMurah;
+    final rows = <(IconData, String, String, bool)>[
+      (
+        isTebus ? Icons.sell_rounded : Icons.volunteer_activism_rounded,
+        'Harga',
+        isTebus
+            ? 'Tebus murah ${ShareFormatter.formatRupiah(item.price)}'
+            : 'Gratis (Rp0)',
+        true,
+      ),
+      (Icons.verified_outlined, 'Kondisi', item.condition, false),
+      if (item.pickupMethods.isNotEmpty)
+        (
+          Icons.local_shipping_outlined,
+          'Metode pengambilan',
+          item.pickupMethods.join(', '),
+          false,
+        ),
+      if (postedAt != null)
+        (Icons.event_outlined, 'Diposting', _date(postedAt!), false),
+    ];
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.border),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: p.border),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Semantics(
+                container: true,
+                label: '${rows[i].$2}: ${rows[i].$3}',
+                excludeSemantics: true,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(rows[i].$1, size: 18, color: p.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 5,
+                      child: Text(rows[i].$2,
+                          style: TextStyle(fontSize: 13, color: p.textMuted)),
+                    ),
+                    Expanded(
+                      flex: 6,
+                      child: Text(
+                        rows[i].$3,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: rows[i].$4 ? 15 : 13.5,
+                          fontWeight:
+                              rows[i].$4 ? FontWeight.w800 : FontWeight.w600,
+                          color: rows[i].$4 ? p.primary : p.text,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

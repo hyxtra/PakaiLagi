@@ -87,8 +87,7 @@ class ChatThread {
 
   String get lastTime => formatChatTime(lastMessageAt);
 
-  factory ChatThread.fromFirestore(
-      DocumentSnapshot<Map<String, dynamic>> doc) {
+  factory ChatThread.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? const <String, dynamic>{};
     final rawAt = data['lastMessageAt'];
     return ChatThread(

@@ -22,9 +22,9 @@ extension ItemStatusX on ItemStatus {
       };
 
   Color get color => switch (this) {
-        ItemStatus.available => const Color(0xFF2F6B4F),
-        ItemStatus.reserved => const Color(0xFFE0A63C),
-        ItemStatus.completed => const Color(0xFF9AA39C),
+        ItemStatus.available => const Color(0xFF9A3412),
+        ItemStatus.reserved => const Color(0xFF8A5A00),
+        ItemStatus.completed => const Color(0xFF4B5563),
       };
 }
 

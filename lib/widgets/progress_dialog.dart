@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../services/user_messages.dart';
 import '../theme/app_palette.dart';
+import 'blurred_loading_overlay.dart';
 
 /// Menjalankan [task] sambil menampilkan dialog progres yang tidak bisa
 /// ditutup. Mencegah ketukan ganda dan memberi tahu pengguna bahwa aplikasi
@@ -12,28 +13,15 @@ Future<T> runWithProgress<T>(
   required Future<T> Function() task,
 }) async {
   final navigator = Navigator.of(context, rootNavigator: true);
-  showDialog<void>(
+  showGeneralDialog<void>(
     context: context,
     barrierDismissible: false,
+    barrierColor: Colors.transparent,
     useRootNavigator: true,
-    builder: (_) => PopScope(
+    transitionDuration: const Duration(milliseconds: 120),
+    pageBuilder: (_, __, ___) => PopScope(
       canPop: false,
-      child: AlertDialog(
-        content: Semantics(
-          liveRegion: true,
-          child: Row(
-            children: [
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.6),
-              ),
-              const SizedBox(width: 18),
-              Expanded(child: Text(message)),
-            ],
-          ),
-        ),
-      ),
+      child: Stack(children: [BlurredLoadingOverlay(message: message)]),
     ),
   );
   try {
@@ -88,7 +76,7 @@ class AppMessenger {
       };
 
   /// Menampilkan SnackBar dan menggantikan yang sebelumnya agar pesan
-  /// terbaru langsung terlihat. Pesan error tampil lebih lama (5 detik).
+  /// terbaru langsung terlihat. Semua pesan hilang sendiri setelah 5 detik.
   void show(
     String message, {
     SnackKind kind = SnackKind.info,
@@ -100,7 +88,10 @@ class AppMessenger {
       ..showSnackBar(SnackBar(
         backgroundColor: background,
         behavior: SnackBarBehavior.floating,
-        duration: Duration(seconds: kind == SnackKind.error ? 5 : 4),
+        // persist: false wajib. Tanpa itu SnackBar yang punya tombol aksi
+        // (mis. "Lihat") tidak pernah hilang sendiri.
+        persist: false,
+        duration: const Duration(seconds: 5),
         action: action,
         content: Semantics(
           liveRegion: true,

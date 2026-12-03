@@ -12,11 +12,11 @@ class ScaffoldWithNavBar extends ConsumerWidget {
   final StatefulNavigationShell shell;
 
   static const _tabs = <(IconData, IconData, String)>[
-    (Icons.storefront_outlined, Icons.storefront, 'Beranda'),
-    (Icons.add_box_outlined, Icons.add_box, 'Posting'),
+    (Icons.storefront_outlined, Icons.storefront_rounded, 'Beranda'),
+    (Icons.add_box_outlined, Icons.add_box_rounded, 'Posting'),
     (Icons.chat_bubble_outline_rounded, Icons.chat_bubble_rounded, 'Pesan'),
-    (Icons.inventory_2_outlined, Icons.inventory_2, 'Aktivitas'),
-    (Icons.person_outline, Icons.person, 'Profil'),
+    (Icons.inventory_2_outlined, Icons.inventory_2_rounded, 'Aktivitas'),
+    (Icons.person_outline_rounded, Icons.person_rounded, 'Profil'),
   ];
 
   void _onTap(int index) {
@@ -109,7 +109,7 @@ class _NavItem extends StatelessWidget {
                     width: 40,
                     height: 34,
                     decoration: BoxDecoration(
-                      color: active ? p.surfaceAlt : Colors.transparent,
+                      color: active ? p.primarySoft : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(active ? activeIcon : icon,
