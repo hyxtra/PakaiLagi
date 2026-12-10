@@ -368,6 +368,7 @@ service cloud.firestore {
         && request.resource.data.amount > 0
         && (
              (request.resource.data.type == 'payment_in'
+              && txId == request.resource.data.itemId + '_' + uid()
               && request.resource.data.keys().hasOnly([
                    'userId', 'payerId', 'type', 'amount', 'itemId',
                    'itemTitle', 'counterpartName', 'method', 'createdAt'])
@@ -376,6 +377,9 @@ service cloud.firestore {
                    == get(itemPath(request.resource.data.itemId)).data.donorId
               && request.resource.data.amount
                    == get(itemPath(request.resource.data.itemId)).data.price
+              && get(requestPath(request.resource.data.itemId, uid()))
+                   .data.status == 'accepted'
+              && !('paymentStatus' in get(requestPath(request.resource.data.itemId, uid())).data)
               && getAfter(requestPath(request.resource.data.itemId, uid()))
                    .data.paymentStatus == 'paid')
              ||

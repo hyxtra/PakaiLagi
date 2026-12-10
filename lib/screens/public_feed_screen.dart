@@ -6,6 +6,7 @@ import '../models/item.dart';
 import '../models/item_model.dart';
 import '../providers/cloud_item_provider.dart';
 import '../services/firebase_auth_service.dart';
+import '../services/refresh_streams.dart';
 import '../theme/app_palette.dart';
 
 // =============================================================================
@@ -76,18 +77,30 @@ class _PublicFeedScreenState extends ConsumerState<PublicFeedScreen> {
         scrolledUnderElevation: 1,
         surfaceTintColor: p.primary,
       ),
-      body: _isSigningIn
-          ? _buildAuthLoading(p)
-          : feedState.when(
-              loading: () => _buildLoading(p),
-              error: (error, _) => _buildError(p, error.toString()),
-              data: (items) {
-                if (items.isEmpty) return _buildEmpty(p);
-                return _buildFeed(p, items);
-              },
-            ),
+      body: RefreshIndicator(
+        color: p.primary,
+        onRefresh: () => refreshStreams([
+          () => ref.refresh(cloudItemsStreamProvider.future),
+        ]),
+        child: _isSigningIn
+            ? _scrollable(_buildAuthLoading(p))
+            : feedState.when(
+                loading: () => _scrollable(_buildLoading(p)),
+                error: (error, _) =>
+                    _scrollable(_buildError(p, error.toString())),
+                data: (items) {
+                  if (items.isEmpty) return _scrollable(_buildEmpty(p));
+                  return _buildFeed(p, items);
+                },
+              ),
+      ),
     );
   }
+
+  Widget _scrollable(Widget child) => CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
+      );
 
   // ===========================================================================
   // AUTH LOADING
@@ -223,6 +236,7 @@ class _PublicFeedScreenState extends ConsumerState<PublicFeedScreen> {
 
   Widget _buildFeed(AppPalette p, List<ItemModel> items) {
     return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       itemCount: items.length,
       separatorBuilder: (_, __) => const SizedBox(height: 12),

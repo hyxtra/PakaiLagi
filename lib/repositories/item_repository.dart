@@ -12,13 +12,13 @@ import '../models/item.dart';
 
 /// Repository bertanggung jawab sebagai sumber data kategori.
 class ItemRepository {
-  /// Simulasi delay jaringan (bisa diatur dari luar untuk testing).
+  /// Jeda pemuatan yang dapat diatur untuk pengujian.
   final Duration fetchDelay;
 
   /// Flag untuk memaksa error — berguna saat testing & demo.
   final bool simulateError;
 
-  /// Flag untuk mensimulasikan data kosong.
+  /// Flag untuk menghasilkan data kosong dalam pengujian.
   final bool simulateEmpty;
 
   const ItemRepository({
@@ -36,7 +36,7 @@ class ItemRepository {
   /// Memakai [kCategories] dari item.dart sebagai sumber data agar konsisten
   /// dengan data yang ditampilkan di seluruh aplikasi.
   Future<List<Category>> fetchCategories() async {
-    // Simulasi latency jaringan
+    // Jeda pemuatan kategori.
     await Future.delayed(fetchDelay);
 
     // ── KONDISI 4: Error state ──

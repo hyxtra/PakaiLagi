@@ -48,8 +48,14 @@ class ItemCard extends StatelessWidget {
             children: [
               AspectRatio(
                 aspectRatio: 1.4,
-                child: PhotoPlaceholder(
-                    item: item, height: 220, radius: 0, decodeWidth: 720),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  final width = (constraints.maxWidth *
+                          MediaQuery.devicePixelRatioOf(context))
+                      .ceil()
+                      .clamp(1, 720);
+                  return PhotoPlaceholder(
+                      item: item, height: 220, radius: 0, decodeWidth: width);
+                }),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),

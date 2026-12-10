@@ -359,7 +359,8 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
       if (outcome == WriteOutcome.synced) {
         messenger.success('Barang berhasil diposting!', action: seeAction);
       } else {
-        messenger.info('Barang tersimpan di perangkat. $queuedSuffix',
+        messenger.info(
+            'Posting barang belum dikonfirmasi server. $queuedSuffix',
             action: seeAction);
       }
     } else {

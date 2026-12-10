@@ -39,6 +39,7 @@ abstract final class ItemValidator {
   /// Judul wajib diisi dan tidak boleh hanya spasi.
   static String? validateTitle(String? value) {
     if (value == null || value.trim().isEmpty) return 'Judul wajib diisi';
+    if (value.trim().length > 200) return 'Judul maksimal 200 karakter';
     return null;
   }
 

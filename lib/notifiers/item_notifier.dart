@@ -81,7 +81,7 @@ class PostItemNotifier extends StateNotifier<PostItemState> {
     state = currentState.copyWith(isSubmitting: true);
 
     try {
-      // Simulasi delay jaringan (pada app nyata: POST ke API)
+      // Jeda proses submit lokal.
       await Future.delayed(const Duration(seconds: 1));
 
       // Tambahkan barang ke state global — langsung muncul di HomeScreen

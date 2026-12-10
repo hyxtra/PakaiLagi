@@ -18,6 +18,11 @@ void main() {
   // 1. validateTitle
   // ─────────────────────────────────────────────────────────────────────────
   group('validateTitle', () {
+    test('judul lebih dari 200 karakter ditolak sebelum dikirim', () {
+      expect(ItemValidator.validateTitle('a' * 200), isNull);
+      expect(ItemValidator.validateTitle('a' * 201),
+          'Judul maksimal 200 karakter');
+    });
     test('null → error wajib diisi', () {
       expect(ItemValidator.validateTitle(null), 'Judul wajib diisi');
     });
@@ -40,8 +45,8 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   group('validateCategory', () {
     test('null → error pilih kategori', () {
-      expect(
-          ItemValidator.validateCategory(null), 'Pilih kategori barang dulu ya');
+      expect(ItemValidator.validateCategory(null),
+          'Pilih kategori barang dulu ya');
     });
 
     test('string kosong → error pilih kategori', () {
@@ -59,18 +64,18 @@ void main() {
   // ─────────────────────────────────────────────────────────────────────────
   group('validateDescription', () {
     test('null → error minimal 5 karakter', () {
-      expect(
-          ItemValidator.validateDescription(null), 'Deskripsi minimal 5 karakter');
+      expect(ItemValidator.validateDescription(null),
+          'Deskripsi minimal 5 karakter');
     });
 
     test('kurang dari 5 karakter → error minimal 5 karakter', () {
-      expect(
-          ItemValidator.validateDescription('baru'), 'Deskripsi minimal 5 karakter');
+      expect(ItemValidator.validateDescription('baru'),
+          'Deskripsi minimal 5 karakter');
     });
 
     test('tepat 4 karakter (trim) → error', () {
-      expect(
-          ItemValidator.validateDescription('  ab  '), 'Deskripsi minimal 5 karakter');
+      expect(ItemValidator.validateDescription('  ab  '),
+          'Deskripsi minimal 5 karakter');
     });
 
     test('tepat 5 karakter (trim) → null (lolos)', () {
@@ -102,7 +107,8 @@ void main() {
 
     test('beberapa metode dipilih → null (lolos)', () {
       expect(
-        ItemValidator.validatePickupMethods({'Bertemu (COD)', 'Antar ke Alamat'}),
+        ItemValidator.validatePickupMethods(
+            {'Bertemu (COD)', 'Antar ke Alamat'}),
         isNull,
       );
     });

@@ -172,7 +172,7 @@ class PublishSuccess extends PublishState {
   const PublishSuccess(this.outcome);
 
   /// [WriteOutcome.queued] bila server belum mengonfirmasi dalam batas waktu
-  /// (perangkat offline/lambat); Firestore mengirimnya otomatis nanti.
+  /// (perangkat offline/lambat); operasi mungkin masih berjalan.
   final WriteOutcome outcome;
 }
 

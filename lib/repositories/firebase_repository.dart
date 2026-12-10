@@ -555,7 +555,7 @@ class FirebaseRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       });
     if (!isCod) {
-      batch.set(_firestore.collection(_walletCollection).doc(), {
+      batch.set(_firestore.collection(_walletCollection).doc(requestRef.id), {
         'userId': item.donorId,
         'payerId': requesterId,
         'type': WalletTransaction.paymentIn,
@@ -572,10 +572,10 @@ class FirebaseRepository {
       _notificationData(
         recipientId: item.donorId,
         senderName: request.requesterName,
-        title: isCod ? 'Bayar di tempat dipilih' : 'Pembayaran diterima',
+        title: isCod ? 'Bayar di tempat dipilih' : 'Pembayaran tercatat',
         body: isCod
             ? '${request.requesterName} akan membayar "${item.title}" saat bertemu.'
-            : '${request.requesterName} membayar ${_rupiah(item.price)} untuk "${item.title}". Saldo kamu bertambah.',
+            : '${request.requesterName} mencatat pembayaran ${_rupiah(item.price)} untuk "${item.title}" di aplikasi. Belum ada uang yang berpindah.',
         itemId: itemId,
       ),
     );
