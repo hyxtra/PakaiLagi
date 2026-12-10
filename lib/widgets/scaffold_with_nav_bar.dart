@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../providers/chat_provider.dart';
+import '../providers/wallet_provider.dart';
 import '../theme/app_palette.dart';
 
 /// Shell 5 tab dengan bottom navigation persisten (StatefulShellRoute).
@@ -27,6 +28,8 @@ class ScaffoldWithNavBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
     final unread = ref.watch(unreadCountProvider);
+    // Membatalkan pesanan tebus murah yang tidak dibayar dalam 5 jam.
+    ref.watch(reservationExpiryProvider);
 
     return Scaffold(
       backgroundColor: p.bg,

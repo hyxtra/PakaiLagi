@@ -222,7 +222,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               requesterId: requesterId,
               requesterName: requesterName,
               text: text,
-              knownThreadExists: thread != null,
+              // Saat thread masih dimuat statusnya belum pasti, biarkan repository
+              // mengeceknya langsung (null) agar tidak salah memakai set/update.
+              knownThreadExists:
+                  ref.read(chatThreadByIdProvider(chatId)).isLoading &&
+                          thread == null
+                      ? null
+                      : thread != null,
             ),
         timeout: const Duration(seconds: 10),
       );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../business/payment_rules.dart';
 import '../models/cloud_pickup_request.dart';
 import '../models/item.dart';
 import '../models/item_model.dart';
@@ -68,7 +69,7 @@ class ManageRequestScreen extends ConsumerWidget {
                         style: TextStyle(color: p.textMuted)),
                   )),
                 for (final request in requests)
-                  _requestCard(context, ref, item, request),
+                  _requestCard(context, ref, item, request, model),
               ],
             ),
           );
@@ -89,7 +90,8 @@ class ManageRequestScreen extends ConsumerWidget {
         // Terima aktif untuk barang yang sudah selesai.
         status: item.status == 'completed'
             ? ItemStatus.completed
-            : item.status == 'reserved'
+            : item.status == 'reserved' &&
+                    !item.isReservationExpired(DateTime.now())
                 ? ItemStatus.reserved
                 : ItemStatus.available,
         swatch: const Color(0xFFF4A27F),
@@ -126,7 +128,7 @@ class ManageRequestScreen extends ConsumerWidget {
   }
 
   Widget _requestCard(BuildContext context, WidgetRef ref, Item item,
-      CloudPickupRequest request) {
+      CloudPickupRequest request, ItemModel model) {
     final p = context.palette;
     final pending = request.status == 'pending';
     final label = request.status == 'accepted'
@@ -159,6 +161,15 @@ class ManageRequestScreen extends ConsumerWidget {
         ]),
         const SizedBox(height: 12),
         Text('Metode: ${request.method}', style: TextStyle(color: p.textMuted)),
+        if (paymentPhase(request, model, DateTime.now()) !=
+            PaymentPhase.notRequired) ...[
+          const SizedBox(height: 6),
+          Text(
+              paymentSummary(paymentPhase(request, model, DateTime.now()),
+                  request, model, DateTime.now()),
+              style:
+                  TextStyle(fontWeight: FontWeight.w700, color: p.accentText)),
+        ],
         if (request.reason.trim().isNotEmpty) ...[
           const SizedBox(height: 6),
           Text('Alasan: ${request.reason}',

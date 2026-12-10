@@ -44,6 +44,20 @@ service cloud.firestore {
       return exists(path) && get(path).data.status == 'accepted';
     }
 
+    // Barang boleh diajukan: tersedia, atau pesanan tebus murah sebelumnya
+    // yang tidak dibayar sampai batas waktu (kembali ke katalog).
+    function itemExpired(itemId) {
+      let it = get(itemPath(itemId)).data;
+      return it.status == 'reserved'
+        && it.listingType == 'tebus_murah'
+        && 'reservedUntil' in it
+        && it.reservedUntil < request.time
+        && !('paid' in it && it.paid == true);
+    }
+    function itemOpen(itemId) {
+      return get(itemPath(itemId)).data.status == 'available'
+        || itemExpired(itemId);
+    }
     function validAdditionalImages(data) {
       return !('additionalImages' in data)
         || (data.additionalImages is list
@@ -115,12 +129,28 @@ service cloud.firestore {
             || request.resource.data.imageBase64.size() < 175000)
         && request.resource.data.createdAt == request.time;
 
-      // Pemilik hanya boleh mengubah status.
-      allow update: if signedIn()
-        && resource.data.donorId == uid()
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'updatedAt'])
-        && request.resource.data.status in ['available', 'reserved', 'completed'];
+      // Pemilik mengubah status (dan batas waktu bayar barang tebus murah).
+      // Peminta yang disetujui hanya boleh menandai barang sudah dibayar,
+      // sebelum batas waktu, bersamaan dengan pembaruan pengajuannya.
+      allow update: if signedIn() && (
+        (resource.data.donorId == uid()
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'updatedAt', 'reservedUntil'])
+          && request.resource.data.status in ['available', 'reserved', 'completed'])
+        ||
+        (request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['paid', 'updatedAt'])
+          && request.resource.data.paid == true
+          && resource.data.status == 'reserved'
+          && isAcceptedRequester(itemId)
+          // Pesanan lama (disetujui sebelum ada batas waktu) tidak punya
+          // reservedUntil dan tetap boleh dibayar.
+          && (!('reservedUntil' in resource.data)
+              || resource.data.reservedUntil > request.time)
+          && !('paid' in resource.data && resource.data.paid == true)
+          && getAfter(requestPath(itemId, uid())).data.paymentStatus
+               in ['paid', 'cod'])
+      );
 
       allow delete: if signedIn() && resource.data.donorId == uid();
 
@@ -135,8 +165,13 @@ service cloud.firestore {
         allow create, update: if signedIn()
           && docId == 'location'
           && getAfter(itemPath(itemId)).data.donorId == uid()
-          && request.resource.data.keys().hasOnly(['address', 'latitude', 'longitude'])
-          && request.resource.data.address is string;
+          && request.resource.data.keys().hasOnly(['address', 'latitude', 'longitude', 'phone'])
+          && request.resource.data.address is string
+          // Nomor HP pemberi: opsional, hanya terlihat pemilik dan peminta
+          // yang pengajuannya diterima (sama seperti alamat).
+          && (!('phone' in request.resource.data)
+              || (request.resource.data.phone is string
+                  && request.resource.data.phone.size() <= 20));
 
         // get (bukan getAfter): item dihapus dalam batch yang sama.
         allow delete: if signedIn() && get(itemPath(itemId)).data.donorId == uid();
@@ -170,21 +205,47 @@ service cloud.firestore {
         && request.resource.data.ownerId != uid()
         && request.resource.data.ownerId
              == get(itemPath(request.resource.data.itemId)).data.donorId
-        && get(itemPath(request.resource.data.itemId)).data.status == 'available'
+        && itemOpen(request.resource.data.itemId)
         && request.resource.data.createdAt == request.time;
 
       // Pemilik memutuskan pengajuan yang masih pending. Menerima pengajuan
       // hanya sah bila barang masih tersedia dan diubah menjadi reserved
       // dalam batch yang sama (mencegah dua pengajuan sama-sama diterima).
-      allow update: if signedIn()
-        && uid() == resource.data.ownerId
-        && resource.data.status == 'pending'
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status', 'decidedAt'])
-        && (request.resource.data.status == 'rejected'
-            || (request.resource.data.status == 'accepted'
-                && get(itemPath(resource.data.itemId)).data.status == 'available'
-                && getAfter(itemPath(resource.data.itemId)).data.status == 'reserved'));
+      allow update: if signedIn() && (
+        (uid() == resource.data.ownerId
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'decidedAt'])
+          && (request.resource.data.status == 'rejected'
+              || (request.resource.data.status == 'accepted'
+                  && itemOpen(resource.data.itemId)
+                  && getAfter(itemPath(resource.data.itemId)).data.status == 'reserved')))
+        ||
+        // Pesanan tebus murah yang disetujui tetapi tidak dibayar sampai batas
+        // waktu dibatalkan oleh perangkat pemilik.
+        (uid() == resource.data.ownerId
+          && resource.data.status == 'accepted'
+          && !('paymentStatus' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['status', 'decidedAt', 'paymentStatus'])
+          && request.resource.data.status == 'rejected'
+          && request.resource.data.paymentStatus == 'expired'
+          && itemExpired(resource.data.itemId))
+        ||
+        // Peminta membayar sebelum batas waktu.
+        (uid() == resource.data.requesterId
+          && resource.data.status == 'accepted'
+          && !('paymentStatus' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['paymentStatus', 'paymentMethod', 'paidAt'])
+          && request.resource.data.paymentStatus in ['paid', 'cod']
+          && request.resource.data.paymentMethod is string
+          && request.resource.data.paymentMethod.size() <= 60
+          && (!('reservedUntil' in get(itemPath(resource.data.itemId)).data)
+              || get(itemPath(resource.data.itemId)).data.reservedUntil
+                   > request.time)
+          && getAfter(itemPath(resource.data.itemId)).data.paid == true)
+      );
 
       allow delete: if false;
     }
@@ -293,6 +354,38 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
+    }
+    // -------------------------------------------------------------------------
+    // SALDO DIGITAL — hanya pemilik saldo yang bisa membaca.
+    // payment_in dibuat peminta saat membayar; withdraw dibuat pemilik saldo.
+    // -------------------------------------------------------------------------
+    match /walletTransactions/{txId} {
+      allow read: if signedIn() && resource.data.userId == uid();
+
+      allow create: if signedIn()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.amount is int
+        && request.resource.data.amount > 0
+        && (
+             (request.resource.data.type == 'payment_in'
+              && request.resource.data.keys().hasOnly([
+                   'userId', 'payerId', 'type', 'amount', 'itemId',
+                   'itemTitle', 'counterpartName', 'method', 'createdAt'])
+              && request.resource.data.payerId == uid()
+              && request.resource.data.userId
+                   == get(itemPath(request.resource.data.itemId)).data.donorId
+              && request.resource.data.amount
+                   == get(itemPath(request.resource.data.itemId)).data.price
+              && getAfter(requestPath(request.resource.data.itemId, uid()))
+                   .data.paymentStatus == 'paid')
+             ||
+             (request.resource.data.type == 'withdraw'
+              && request.resource.data.keys().hasOnly([
+                   'userId', 'type', 'amount', 'method', 'createdAt'])
+              && request.resource.data.userId == uid())
+           );
+
+      allow update, delete: if false;
     }
   }
 }

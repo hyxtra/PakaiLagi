@@ -71,7 +71,4 @@ Di server, alamat lengkap sudah dilindungi `firestore.rules`: hanya pemilik dan 
 
 - **Log:** saya cari `print(`, `debugPrint(`, dan `developer.log` di folder `lib/`, hasilnya kosong. Belum ada kebocoran lewat log.
 - **Izin perangkat:** izin yang dipakai hanya kamera dan lokasi, dan keduanya wajar untuk fitur foto dan GPS.
-
-## Yang belum saya cek
-
-Saya baru membaca kode, belum membuka file cache langsung di HP. Soal backup Android juga saya pakai aturan bawaan Android, belum dites di HP.
++

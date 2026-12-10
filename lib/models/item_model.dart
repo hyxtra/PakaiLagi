@@ -35,6 +35,8 @@ class ItemModel {
     this.status = 'available',
     this.createdAt,
     this.updatedAt,
+    this.reservedUntil,
+    this.paid = false,
   });
 
   final String id;
@@ -60,6 +62,30 @@ class ItemModel {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  /// Batas waktu pembayaran barang tebus yang sudah disetujui (5 jam sejak
+  /// disetujui). Null untuk barang gratis atau yang tidak sedang dipesan.
+  final DateTime? reservedUntil;
+
+  /// True bila peminta sudah membayar (atau memilih bayar di tempat).
+  final bool paid;
+
+  /// Barang tebus murah yang perlu dibayar peminta.
+  bool get needsPayment => listingType == ListingType.tebusMurah && price > 0;
+
+  /// Pesanan yang disetujui tetapi tidak dibayar sampai batas waktu: tidak
+  /// sah, barang kembali tampil di katalog.
+  bool isReservationExpired(DateTime now) =>
+      status == 'reserved' &&
+      needsPayment &&
+      !paid &&
+      reservedUntil != null &&
+      now.isAfter(reservedUntil!);
+
+  /// Boleh tampil di katalog dan boleh diajukan: tersedia, atau pesanan
+  /// sebelumnya sudah kedaluwarsa.
+  bool isListed(DateTime now) =>
+      status == 'available' || isReservationExpired(now);
+
   /// Metode yang boleh dipilih peminta. Barang lama (tanpa data metode)
   /// menawarkan semua metode, seperti perilaku sebelum metode disimpan.
   List<String> get availablePickupMethods =>
@@ -82,6 +108,7 @@ class ItemModel {
   factory ItemModel.fromMap(Map<String, dynamic> data, {required String id}) {
     final rawCreatedAt = data['createdAt'];
     final rawUpdatedAt = data['updatedAt'];
+    final rawReservedUntil = data['reservedUntil'];
     return ItemModel(
       id: id,
       title: data['title'] as String? ?? '',
@@ -98,6 +125,12 @@ class ItemModel {
       donorId: data['donorId'] as String? ?? '',
       ownerName: data['ownerName'] as String? ?? 'Pengguna',
       status: data['status'] as String? ?? 'available',
+      paid: data['paid'] == true,
+      reservedUntil: rawReservedUntil is Timestamp
+          ? rawReservedUntil.toDate()
+          : rawReservedUntil is DateTime
+              ? rawReservedUntil
+              : null,
       createdAt: rawCreatedAt is Timestamp
           ? rawCreatedAt.toDate()
           : rawCreatedAt is DateTime
@@ -198,17 +231,23 @@ class ItemPrivateLocation {
     required this.address,
     this.latitude,
     this.longitude,
+    this.phone = '',
   });
 
   final String address;
   final double? latitude;
   final double? longitude;
 
+  /// Nomor HP pemberi. Sama seperti alamat: hanya pemilik dan peminta yang
+  /// pengajuannya diterima yang dapat membacanya. Kosong pada barang lama.
+  final String phone;
+
   factory ItemPrivateLocation.fromMap(Map<String, dynamic> data) {
     return ItemPrivateLocation(
       address: data['address'] as String? ?? '',
       latitude: (data['latitude'] as num?)?.toDouble(),
       longitude: (data['longitude'] as num?)?.toDouble(),
+      phone: data['phone'] as String? ?? '',
     );
   }
 }

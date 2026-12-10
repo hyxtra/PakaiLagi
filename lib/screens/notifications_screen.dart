@@ -85,7 +85,11 @@ class NotificationsScreen extends ConsumerWidget {
                           .then<void>((_) {}, onError: (Object _) {}));
                     }
                     if (item.itemId.isNotEmpty) {
-                      context.push(AppRoutes.itemDetail(item.itemId));
+                      // Pemilik yang mengetuk "Pengajuan baru" perlu halaman untuk
+                      // menerima/menolak, bukan hanya detail barang.
+                      context.push(item.title == 'Pengajuan baru'
+                          ? AppRoutes.manageRequest(item.itemId)
+                          : AppRoutes.itemDetail(item.itemId));
                     }
                   },
                 ),

@@ -12,16 +12,17 @@ import 'services/firestore_configuration.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // SharedPreferences dibaca bersamaan dengan inisialisasi Firebase (bukan
+  // berurutan), sehingga layar pertama muncul lebih cepat.
+  final prefsFuture = SharedPreferences.getInstance();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
   await FirestoreConfiguration.configure();
-
-  // SharedPreferences dimuat sekali di sini lalu dioper ke ProviderScope
-  // sebagai override agar ThemeModeNotifier bisa membaca preferensi tema
-  // yang tersimpan bahkan sebelum widget pertama dibangun.
-  final prefs = await SharedPreferences.getInstance();
-
+  // Dimuat sekali di sini lalu dioper ke ProviderScope sebagai override agar
+  // ThemeModeNotifier bisa membaca preferensi tema yang tersimpan bahkan
+  // sebelum widget pertama dibangun.
+  final prefs = await prefsFuture;
   runApp(
     ProviderScope(
       overrides: [

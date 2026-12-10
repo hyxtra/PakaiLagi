@@ -297,18 +297,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         );
       }
-      return _buildItemList(filtered, p, embedded: embedded);
+      return const SizedBox.shrink();
     }
 
+    final showList =
+        !cloudAsync.isLoading && !cloudAsync.hasError && filtered.isNotEmpty;
     return SafeArea(
       bottom: false,
-      child: SingleChildScrollView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            header,
-            body(embedded: true),
+      child: LayoutBuilder(
+        builder: (context, constraints) => CustomScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverToBoxAdapter(child: header),
+            if (showList)
+              _buildItemSliver(filtered, constraints.maxWidth)
+            else
+              SliverToBoxAdapter(child: body(embedded: true)),
           ],
         ),
       ),
@@ -340,39 +344,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  /// Daftar barang yang menyesuaikan lebar layar lewat [LayoutBuilder]:
-  /// - maxWidth < 600  → ListView (1 kolom)
-  /// - 600–899         → GridView 2 kolom
-  /// - ≥ 900           → GridView 3 kolom
-  ///
-  /// [embedded] = true bila seluruh Beranda sudah menggulir (mode layar
-  /// pendek): daftar ditampilkan setinggi isinya dan tidak menggulir sendiri.
-  Widget _buildItemList(List<Item> items, AppPalette p,
-      {required bool embedded}) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = homeColumnsForWidth(constraints.maxWidth);
-        // Men-scroll daftar menutup keyboard pencarian.
-        const dismiss = ScrollViewKeyboardDismissBehavior.onDrag;
-
-        if (columns == 1) {
-          return ListView.builder(
-            keyboardDismissBehavior: dismiss,
-            shrinkWrap: embedded,
-            physics: embedded ? const NeverScrollableScrollPhysics() : null,
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            itemCount: items.length,
-            itemBuilder: (_, i) => _buildItemCard(items[i]),
-          );
-        }
-
-        // Grid dibuat per baris dengan IntrinsicHeight: kartu satu baris
-        // otomatis sama tinggi mengikuti isinya yang terpanjang, tanpa tinggi
-        // tetap yang bisa overflow atau menyisakan ruang kosong.
-        final rows = <Widget>[];
-        for (var start = 0; start < items.length; start += columns) {
-          final chunk = items.skip(start).take(columns).toList();
-          rows.add(IntrinsicHeight(
+  /// Daftar barang sebagai sliver: hanya baris yang terlihat di layar yang
+  /// dibangun, jadi tetap ringan walau barangnya banyak.
+  /// - lebar < 360  : 1 kolom
+  /// - 360-899      : grid 2 kolom
+  /// - >= 900       : grid 3 kolom
+  /// Grid dibuat per baris dengan IntrinsicHeight: kartu satu baris otomatis
+  /// sama tinggi mengikuti isinya, tanpa tinggi tetap yang bisa overflow.
+  Widget _buildItemSliver(List<Item> items, double maxWidth) {
+    final columns = homeColumnsForWidth(maxWidth);
+    const padding = EdgeInsets.fromLTRB(20, 0, 20, 20);
+    if (columns == 1) {
+      return SliverPadding(
+        padding: padding,
+        sliver: SliverList.builder(
+          itemCount: items.length,
+          itemBuilder: (_, i) => _buildItemCard(items[i]),
+        ),
+      );
+    }
+    final rowCount = (items.length / columns).ceil();
+    return SliverPadding(
+      padding: padding,
+      sliver: SliverList.builder(
+        itemCount: rowCount,
+        itemBuilder: (_, row) {
+          final chunk = items.skip(row * columns).take(columns).toList();
+          return IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -386,25 +384,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ],
               ],
             ),
-          ));
-        }
-        final grid = Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(children: rows),
-        );
-        return embedded
-            ? grid
-            : SingleChildScrollView(
-                keyboardDismissBehavior: dismiss, child: grid);
-      },
+          );
+        },
+      ),
     );
   }
 
   /// Kartu feed yang dipakai untuk barang cloud maupun lokal.
   Widget _buildItemCard(Item item) {
-    return ItemCard(
-      item: item,
-      onTap: () => context.push(AppRoutes.itemDetail(item.id)),
+    // RepaintBoundary: kartu yang tidak berubah tidak digambar ulang saat
+    // daftar menggulir.
+    return RepaintBoundary(
+      child: ItemCard(
+        item: item,
+        onTap: () => context.push(AppRoutes.itemDetail(item.id)),
+      ),
     );
   }
 }

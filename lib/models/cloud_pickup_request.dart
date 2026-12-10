@@ -12,6 +12,9 @@ class CloudPickupRequest {
     this.reason = '',
     this.createdAt,
     this.decidedAt,
+    this.paymentStatus = '',
+    this.paymentMethod = '',
+    this.paidAt,
   });
 
   final String id;
@@ -24,6 +27,14 @@ class CloudPickupRequest {
   final String reason;
   final DateTime? createdAt;
   final DateTime? decidedAt;
+
+  /// Kosong (belum bayar), "paid" (dibayar di aplikasi) atau "cod"
+  /// (dibayar di tempat saat bertemu).
+  final String paymentStatus;
+  final String paymentMethod;
+  final DateTime? paidAt;
+
+  bool get isPaid => paymentStatus == 'paid' || paymentStatus == 'cod';
 
   factory CloudPickupRequest.fromFirestore(
       DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -39,6 +50,9 @@ class CloudPickupRequest {
       reason: data['reason'] as String? ?? '',
       createdAt: _parseTimestamp(data['createdAt']),
       decidedAt: _parseTimestamp(data['decidedAt']),
+      paymentStatus: data['paymentStatus'] as String? ?? '',
+      paymentMethod: data['paymentMethod'] as String? ?? '',
+      paidAt: _parseTimestamp(data['paidAt']),
     );
   }
 

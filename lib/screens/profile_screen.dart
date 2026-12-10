@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
@@ -13,6 +14,9 @@ import '../providers/theme_provider.dart';
 import '../repositories/firebase_repository.dart';
 import '../business/item_status_rules.dart';
 import '../services/user_messages.dart';
+import '../business/share_formatter.dart';
+import '../providers/wallet_provider.dart';
+import '../widgets/payment_sheets.dart';
 import '../theme/app_palette.dart';
 import '../widgets/progress_dialog.dart';
 
@@ -124,6 +128,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         const SizedBox(height: 22),
 
+        // Saldo digital hasil pembayaran barang tebus murah.
+        _balanceCard(),
+        const SizedBox(height: 14),
+
         // Mode gelap. MergeSemantics: TalkBack membacakan "Mode Gelap,
         // sakelar, aktif/nonaktif" dalam satu fokus.
         MergeSemantics(
@@ -220,6 +228,114 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     messenger.info('Kamu sudah keluar dari akun.');
   }
 
+  Widget _balanceCard() {
+    final p = context.palette;
+    final balance = ref.watch(walletBalanceProvider);
+    final transactions =
+        ref.watch(walletTransactionsProvider).valueOrNull ?? const [];
+    final recent = transactions.take(3).toList();
+    final canWithdraw = balance != null && balance > 0;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration:
+                    BoxDecoration(color: p.primarySoft, shape: BoxShape.circle),
+                child: Icon(Icons.account_balance_wallet_rounded,
+                    color: p.primary, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  label:
+                      'Saldo ${balance == null ? 'belum dimuat' : ShareFormatter.formatRupiah(balance)}',
+                  excludeSemantics: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Saldo',
+                          style: TextStyle(fontSize: 13, color: p.textMuted)),
+                      Text(
+                        balance == null
+                            ? '–'
+                            : ShareFormatter.formatRupiah(balance),
+                        style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: p.text),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              OutlinedButton(
+                onPressed: canWithdraw
+                    ? () => showWithdrawSheet(context, ref, balance: balance)
+                    : null,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: p.primary,
+                  side: BorderSide(color: canWithdraw ? p.primary : p.border),
+                  minimumSize: const Size(0, 48),
+                ),
+                child: const Text('Tarik Saldo',
+                    style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+          if (recent.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, color: p.border),
+            for (final t in recent)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Row(
+                  children: [
+                    Icon(
+                        t.isIncome
+                            ? Icons.south_west_rounded
+                            : Icons.north_east_rounded,
+                        size: 16,
+                        color: t.isIncome ? p.primary : p.textMuted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        t.isIncome
+                            ? 'Dari ${t.counterpartName.isEmpty ? 'peminta' : t.counterpartName} • ${t.itemTitle}'
+                            : 'Tarik saldo • ${t.method}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12.5, color: p.textMuted),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${t.isIncome ? '+' : '-'}${ShareFormatter.formatRupiah(t.amount)}',
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: t.isIncome ? p.primary : p.text),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _stat(String value, String label) {
     final p = context.palette;
     return Expanded(
@@ -297,7 +413,10 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
         _address.text.trim().isNotEmpty ||
         _kelurahan.text.trim().isNotEmpty ||
         _kota.text.trim().isNotEmpty;
-    final errors = hasAddressInput
+    final errors = <String, String>{
+      if (_name.text.trim().isEmpty) 'name': 'Nama wajib diisi',
+    };
+    errors.addAll(hasAddressInput
         ? <String, String>{
             if (_address.text.trim().isEmpty)
               'address': 'Alamat lengkap wajib diisi',
@@ -305,7 +424,7 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
               'kelurahan': 'Kelurahan/desa wajib diisi',
             if (_kota.text.trim().isEmpty) 'kota': 'Kota/kabupaten wajib diisi',
           }
-        : <String, String>{};
+        : <String, String>{});
     setState(() {
       _errors
         ..clear()
@@ -314,6 +433,7 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
     if (errors.isNotEmpty) return;
 
     final messenger = AppMessenger.of(context);
+    final auth = ref.read(authProvider.notifier);
     setState(() => _saving = true);
     try {
       final outcome = await awaitWrite(
@@ -328,17 +448,17 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
               longitude: _longitude,
             ),
       );
-      ref.read(authProvider.notifier).updateUser(
-            name: _name.text.trim(),
-            email: _email.text.trim(),
-            phone: _phone.text.trim(),
-            address: _address.text.trim(),
-            kelurahan: _kelurahan.text.trim(),
-            kota: _kota.text.trim(),
-            latitude: _latitude,
-            longitude: _longitude,
-            clearCoordinates: !_hasPin,
-          );
+      auth.updateUser(
+        name: _name.text.trim(),
+        email: _email.text.trim(),
+        phone: _phone.text.trim(),
+        address: _address.text.trim(),
+        kelurahan: _kelurahan.text.trim(),
+        kota: _kota.text.trim(),
+        latitude: _latitude,
+        longitude: _longitude,
+        clearCoordinates: !_hasPin,
+      );
       messenger.result(outcome,
           done: 'Profil dan alamat pengambilan berhasil disimpan',
           queued: 'Profil dan alamat tersimpan di perangkat. $queuedSuffix');
@@ -486,6 +606,7 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
         _LabeledField(
           label: 'Nama Lengkap',
           controller: _name,
+          error: _errors['name'],
           enabled: !_saving,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
@@ -509,6 +630,7 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
         _LabeledField(
           label: 'Nomor HP',
           controller: _phone,
+          maxLength: 20,
           enabled: !_saving,
           keyboardType: TextInputType.phone,
           textInputAction: TextInputAction.next,
@@ -713,6 +835,7 @@ class _LabeledField extends StatelessWidget {
     this.textInputAction,
     this.onSubmitted,
     this.textCapitalization = TextCapitalization.none,
+    this.maxLength,
   });
   final String label;
   final TextEditingController controller;
@@ -732,6 +855,9 @@ class _LabeledField extends StatelessWidget {
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onSubmitted;
   final TextCapitalization textCapitalization;
+
+  /// Batas jumlah karakter (tanpa penghitung). Null = tanpa batas.
+  final int? maxLength;
 
   @override
   Widget build(BuildContext context) {
@@ -759,6 +885,9 @@ class _LabeledField extends StatelessWidget {
               enabled: enabled,
               readOnly: readOnly,
               onChanged: onChanged,
+              inputFormatters: maxLength == null
+                  ? null
+                  : [LengthLimitingTextInputFormatter(maxLength)],
               textInputAction: textInputAction,
               onSubmitted: onSubmitted,
               textCapitalization: textCapitalization,
