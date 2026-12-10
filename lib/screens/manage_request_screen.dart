@@ -10,6 +10,7 @@ import '../providers/cloud_item_provider.dart';
 import '../repositories/firebase_repository.dart';
 import '../router/app_router.dart';
 import '../services/user_messages.dart';
+import '../services/refresh_streams.dart';
 import '../theme/app_palette.dart';
 import '../widgets/badges.dart';
 import '../widgets/photo_placeholder.dart';
@@ -31,52 +32,67 @@ class ManageRequestScreen extends ConsumerWidget {
         backgroundColor: p.surface,
         foregroundColor: p.text,
       ),
-      body: itemState.when(
-        loading: () => Center(
-            child: CircularProgressIndicator(
-                color: p.primary, semanticsLabel: 'Memuat barang')),
-        error: (_, __) => const Center(child: Text('Gagal memuat barang.')),
-        data: (model) {
-          if (model == null) {
-            return const Center(child: Text('Barang tidak ditemukan'));
-          }
-          final item = _toItem(model);
-          return requestsState.when(
-            loading: () => Center(
-                child: CircularProgressIndicator(
-                    color: p.primary, semanticsLabel: 'Memuat pengajuan')),
-            error: (_, __) =>
-                const Center(child: Text('Gagal memuat pengajuan.')),
-            data: (requests) => ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                _header(context, item),
-                const SizedBox(height: 20),
-                Semantics(
-                  header: true,
-                  child: Text('Daftar Peminta (${requests.length})',
-                      style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: p.text)),
-                ),
-                const SizedBox(height: 12),
-                if (requests.isEmpty)
-                  Center(
-                      child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Text('Belum ada yang mengajukan barang ini.',
-                        style: TextStyle(color: p.textMuted)),
-                  )),
-                for (final request in requests)
-                  _requestCard(context, ref, item, request, model),
-              ],
-            ),
-          );
-        },
+      body: RefreshIndicator(
+        color: p.primary,
+        onRefresh: () => refreshStreams([
+          () => ref.refresh(cloudItemByIdProvider(itemId).future),
+          () => ref.refresh(cloudRequestsForItemProvider(itemId).future),
+        ]),
+        child: itemState.when(
+          loading: () => _scrollable(Center(
+              child: CircularProgressIndicator(
+                  color: p.primary, semanticsLabel: 'Memuat barang'))),
+          error: (_, __) =>
+              _scrollable(const Center(child: Text('Gagal memuat barang.'))),
+          data: (model) {
+            if (model == null) {
+              return _scrollable(
+                  const Center(child: Text('Barang tidak ditemukan')));
+            }
+            final item = _toItem(model);
+            return requestsState.when(
+              loading: () => _scrollable(Center(
+                  child: CircularProgressIndicator(
+                      color: p.primary, semanticsLabel: 'Memuat pengajuan'))),
+              error: (_, __) => _scrollable(
+                  const Center(child: Text('Gagal memuat pengajuan.'))),
+              data: (requests) => ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(20),
+                children: [
+                  _header(context, item),
+                  const SizedBox(height: 20),
+                  Semantics(
+                    header: true,
+                    child: Text('Daftar Peminta (${requests.length})',
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: p.text)),
+                  ),
+                  const SizedBox(height: 12),
+                  if (requests.isEmpty)
+                    Center(
+                        child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text('Belum ada yang mengajukan barang ini.',
+                          style: TextStyle(color: p.textMuted)),
+                    )),
+                  for (final request in requests)
+                    _requestCard(context, ref, item, request, model),
+                ],
+              ),
+            );
+          },
+        ),
       ),
     );
   }
+
+  Widget _scrollable(Widget child) => CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
+      );
 
   Item _toItem(ItemModel item) => Item(
         id: item.id,

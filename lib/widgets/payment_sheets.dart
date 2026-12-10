@@ -48,8 +48,6 @@ Future<bool> showPaymentSheet(
                 sheetContext,
                 message: 'Memproses pembayaran...',
                 task: () async {
-                  await Future<void>.delayed(
-                      const Duration(milliseconds: 1800));
                   return awaitWrite(
                     repository.payForRequest(itemId: itemId, method: method),
                     timeout: const Duration(seconds: 15),
@@ -57,8 +55,11 @@ Future<bool> showPaymentSheet(
                 },
               );
               messenger.result(outcome,
-                  done: 'Pembayaran berhasil',
-                  queued: 'Pembayaran tersimpan di perangkat. $queuedSuffix');
+                  done: method == kPaymentCod
+                      ? 'Metode COD berhasil dipilih.'
+                      : 'Pembayaran berhasil dicatat.',
+                  queued:
+                      'Pembayaran belum dikonfirmasi server. $queuedSuffix');
               if (sheetContext.mounted) Navigator.pop(sheetContext, true);
             } catch (error) {
               showAppSnackBar(
@@ -96,6 +97,10 @@ Future<bool> showPaymentSheet(
                             fontWeight: FontWeight.w800,
                             color: sp.text)),
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                      'Hanya tercatat di aplikasi; tidak ada uang yang berpindah.',
+                      style: TextStyle(fontSize: 13, color: sp.textMuted)),
                   const SizedBox(height: 4),
                   Text(itemTitle,
                       maxLines: 2,
@@ -252,8 +257,6 @@ Future<void> showWithdrawSheet(
                 sheetContext,
                 message: 'Memproses penarikan...',
                 task: () async {
-                  await Future<void>.delayed(
-                      const Duration(milliseconds: 1500));
                   return awaitWrite(
                     repository.withdrawBalance(
                         amount: amount, bank: chosenBank),
@@ -263,8 +266,8 @@ Future<void> showWithdrawSheet(
               );
               messenger.result(outcome,
                   done:
-                      '${ShareFormatter.formatRupiah(amount)} berhasil ditarik ke bank $chosenBank',
-                  queued: 'Penarikan tersimpan di perangkat. $queuedSuffix');
+                      'Penarikan berhasil dicatat. Belum ada uang yang dikirim.',
+                  queued: 'Penarikan belum dikonfirmasi server. $queuedSuffix');
               if (sheetContext.mounted) Navigator.pop(sheetContext);
             } catch (e) {
               showAppSnackBar(messenger,
@@ -303,6 +306,10 @@ Future<void> showWithdrawSheet(
                               fontWeight: FontWeight.w800,
                               color: sp.text)),
                     ),
+                    const SizedBox(height: 4),
+                    Text(
+                        'Hanya tercatat di aplikasi; belum ada uang yang dikirim.',
+                        style: TextStyle(fontSize: 13, color: sp.textMuted)),
                     const SizedBox(height: 4),
                     Text(
                         'Saldo tersedia ${ShareFormatter.formatRupiah(balance)}',

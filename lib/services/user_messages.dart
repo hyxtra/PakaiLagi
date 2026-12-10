@@ -11,17 +11,14 @@ enum WriteOutcome {
   /// Server sudah mengonfirmasi perubahan.
   synced,
 
-  /// Belum ada konfirmasi server dalam batas waktu. Dengan offline
-  /// persistence, perubahan sudah diterapkan di cache perangkat dan
-  /// diantrekan; Firestore mengirimnya otomatis saat koneksi kembali.
+  /// Operasi belum selesai dalam batas waktu; hasilnya belum diketahui.
   queued,
 }
 
 /// Menunggu operasi tulis Firestore dengan batas waktu.
 ///
-/// Future tulis Firestore baru selesai setelah server mengonfirmasi. Tanpa
-/// batas waktu, saat offline tombol akan berputar terus dan pengguna tidak
-/// tahu apa yang terjadi.
+/// Operasi dapat mencakup pembacaan dan autentikasi sebelum menulis ke
+/// Firestore. Timeout tidak membuktikan bahwa perubahan sudah masuk antrean.
 Future<WriteOutcome> awaitWrite(
   Future<void> write, {
   Duration timeout = const Duration(seconds: 8),
@@ -36,8 +33,8 @@ Future<WriteOutcome> awaitWrite(
 
 /// Pesan tambahan bila server belum mengonfirmasi dalam batas waktu.
 const queuedSuffix =
-    'Koneksi sedang lambat atau terputus. Perubahan sedang diproses dan akan '
-    'terkirim otomatis saat koneksi kembali.';
+    'Koneksi mungkin lambat atau terputus. Periksa kembali statusnya sebelum '
+    'mengulangi tindakan.';
 
 /// Mengubah exception menjadi pesan yang bisa dipahami pengguna.
 String friendlyError(Object error, {required String fallback}) {

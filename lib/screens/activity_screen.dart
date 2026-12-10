@@ -13,6 +13,7 @@ import '../providers/wallet_provider.dart';
 import '../repositories/firebase_repository.dart';
 import '../router/app_router.dart';
 import '../services/user_messages.dart';
+import '../services/refresh_streams.dart';
 import '../theme/app_palette.dart';
 import '../widgets/accessible_tap.dart';
 import '../widgets/badges.dart';
@@ -73,16 +74,25 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
           ),
           Divider(height: 1, color: p.border),
           Expanded(
-            child: switch (_tab) {
-              0 => _outgoingProgressTab(outgoingRequests, cloudItems),
-              1 => _myActiveItemsTab(myCloudItems, incomingRequests),
-              _ => _historyTab(
-                  outgoingRequests: outgoingRequests,
-                  myCloudItems: myCloudItems,
-                  incomingRequests: incomingRequests,
-                  cloudItems: cloudItems,
-                ),
-            },
+            child: RefreshIndicator(
+              color: p.primary,
+              onRefresh: () => refreshStreams([
+                () => ref.refresh(myCloudItemsStreamProvider.future),
+                () => ref.refresh(myOutgoingCloudRequestsProvider.future),
+                () => ref.refresh(myIncomingCloudRequestsProvider.future),
+                () => ref.refresh(cloudItemsStreamProvider.future),
+              ]),
+              child: switch (_tab) {
+                0 => _outgoingProgressTab(outgoingRequests, cloudItems),
+                1 => _myActiveItemsTab(myCloudItems, incomingRequests),
+                _ => _historyTab(
+                    outgoingRequests: outgoingRequests,
+                    myCloudItems: myCloudItems,
+                    incomingRequests: incomingRequests,
+                    cloudItems: cloudItems,
+                  ),
+              },
+            ),
           ),
         ],
       ),
@@ -143,6 +153,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     }
 
     return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       itemCount: activeRequests.length,
       separatorBuilder: (_, __) => const SizedBox(height: 14),
@@ -213,6 +224,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     final incoming = incomingState.valueOrNull ?? const <CloudPickupRequest>[];
 
     return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       itemCount: activeItems.length,
       separatorBuilder: (_, __) => const SizedBox(height: 14),
@@ -370,6 +382,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
                       'Transaksi yang sudah selesai atau ditolak akan tercatat rapi di sini.',
                 )
               : ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                   itemCount: filtered.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 14),
@@ -490,7 +503,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
       messenger.result(
         outcome,
         done: 'Serah terima selesai. Tersimpan di Riwayat!',
-        queued: 'Status selesai tersimpan di perangkat. $queuedSuffix',
+        queued: 'Status selesai belum dikonfirmasi server. $queuedSuffix',
       );
     } catch (error) {
       showAppSnackBar(
@@ -591,7 +604,7 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     required String subtitle,
   }) {
     final p = context.palette;
-    return Center(
+    return _scrollableState(Center(
       child: Padding(
         padding: const EdgeInsets.all(28),
         child: Column(
@@ -611,12 +624,12 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _errorRetry(String message, VoidCallback onRetry) {
     final p = context.palette;
-    return Center(
+    return _scrollableState(Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -634,8 +647,13 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
+
+  Widget _scrollableState(Widget child) => CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
+      );
 }
 
 class _HistoryEntry {

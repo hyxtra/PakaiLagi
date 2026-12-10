@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../providers/chat_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../theme/app_palette.dart';
+import 'back_exit_guard.dart';
 
 /// Shell 5 tab dengan bottom navigation persisten (StatefulShellRoute).
 class ScaffoldWithNavBar extends ConsumerWidget {
@@ -31,31 +32,35 @@ class ScaffoldWithNavBar extends ConsumerWidget {
     // Membatalkan pesanan tebus murah yang tidak dibayar dalam 5 jam.
     ref.watch(reservationExpiryProvider);
 
-    return Scaffold(
-      backgroundColor: p.bg,
-      body: shell,
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: p.surface,
-          border: Border(top: BorderSide(color: p.border)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Row(
-            children: [
-              for (var i = 0; i < _tabs.length; i++)
-                Expanded(
-                  child: _NavItem(
-                    icon: _tabs[i].$1,
-                    activeIcon: _tabs[i].$2,
-                    label: _tabs[i].$3,
-                    active: shell.currentIndex == i,
-                    // Badge unread hanya untuk tab Pesan (index 2).
-                    badge: i == 2 && unread > 0 ? unread : 0,
-                    onTap: () => _onTap(i),
+    return BackExitGuard(
+      isHome: shell.currentIndex == 0,
+      goHome: () => shell.goBranch(0),
+      child: Scaffold(
+        backgroundColor: p.bg,
+        body: shell,
+        bottomNavigationBar: Container(
+          decoration: BoxDecoration(
+            color: p.surface,
+            border: Border(top: BorderSide(color: p.border)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Row(
+              children: [
+                for (var i = 0; i < _tabs.length; i++)
+                  Expanded(
+                    child: _NavItem(
+                      icon: _tabs[i].$1,
+                      activeIcon: _tabs[i].$2,
+                      label: _tabs[i].$3,
+                      active: shell.currentIndex == i,
+                      // Badge unread hanya untuk tab Pesan (index 2).
+                      badge: i == 2 && unread > 0 ? unread : 0,
+                      onTap: () => _onTap(i),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

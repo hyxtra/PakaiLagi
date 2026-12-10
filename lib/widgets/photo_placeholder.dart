@@ -32,6 +32,8 @@ class PhotoPlaceholder extends StatelessWidget {
   /// pencarian, menggulir) mendekode ulang semua foto di layar.
   static final Map<String, Uint8List> _decoded = {};
   static const _maxCached = 40;
+  static const _maxCachedBytes = 4 * 1024 * 1024;
+  static int _cachedBytes = 0;
 
   static Uint8List _decode(String raw) {
     final hit = _decoded.remove(raw);
@@ -40,8 +42,15 @@ class PhotoPlaceholder extends StatelessWidget {
       return hit;
     }
     final bytes = base64Decode(raw.substring('base64:'.length));
-    _decoded[raw] = bytes;
-    if (_decoded.length > _maxCached) _decoded.remove(_decoded.keys.first);
+    if (bytes.length <= _maxCachedBytes) {
+      while (_decoded.isNotEmpty &&
+          (_decoded.length >= _maxCached ||
+              _cachedBytes + bytes.length > _maxCachedBytes)) {
+        _cachedBytes -= _decoded.remove(_decoded.keys.first)!.length;
+      }
+      _decoded[raw] = bytes;
+      _cachedBytes += bytes.length;
+    }
     return bytes;
   }
 

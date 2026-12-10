@@ -529,7 +529,7 @@ class ItemDetailScreen extends ConsumerWidget {
       );
       messenger.result(outcome,
           done: 'Serah terima selesai. Terima kasih sudah berbagi!',
-          queued: 'Status selesai tersimpan di perangkat. $queuedSuffix');
+          queued: 'Status selesai belum dikonfirmasi server. $queuedSuffix');
     } catch (error) {
       showAppSnackBar(messenger,
           friendlyError(error, fallback: 'Gagal menandai selesai. Coba lagi.'),
@@ -570,7 +570,8 @@ class ItemDetailScreen extends ConsumerWidget {
       );
       messenger.result(outcome,
           done: 'Barang berhasil dihapus.',
-          queued: 'Barang dihapus dari perangkat. $queuedSuffix');
+          queued:
+              'Penghapusan barang belum dikonfirmasi server. $queuedSuffix');
       if (context.mounted) context.pop();
     } catch (error) {
       showAppSnackBar(messenger,

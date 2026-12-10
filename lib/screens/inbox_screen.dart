@@ -9,6 +9,7 @@ import '../providers/chat_provider.dart';
 import '../providers/cloud_item_provider.dart';
 import '../router/app_router.dart';
 import '../services/firebase_auth_service.dart';
+import '../services/refresh_streams.dart';
 import '../theme/app_palette.dart';
 import '../widgets/accessible_tap.dart';
 import '../widgets/photo_placeholder.dart';
@@ -45,50 +46,63 @@ class InboxScreen extends ConsumerWidget {
           ),
           Divider(height: 1, color: p.border),
           Expanded(
-            child: threadsState.when(
-              loading: () => Center(
-                child: CircularProgressIndicator(
-                    color: p.primary, semanticsLabel: 'Memuat daftar pesan'),
-              ),
-              error: (_, __) => Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Gagal memuat daftar pesan.',
-                          style: TextStyle(color: p.textMuted)),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: () => ref.invalidate(chatThreadsProvider),
-                        icon: const Icon(Icons.refresh, size: 18),
-                        label: const Text('Coba lagi'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              data: (threads) => threads.isEmpty
-                  ? _empty(p)
-                  : ListView.separated(
-                      itemCount: threads.length,
-                      separatorBuilder: (_, __) =>
-                          Divider(height: 1, color: p.border, indent: 76),
-                      itemBuilder: (_, i) {
-                        final t = threads[i];
-                        return _ThreadTile(
-                          thread: t,
-                          currentUid: currentUid,
-                          itemModel: itemById[t.itemId],
-                        );
-                      },
+            child: RefreshIndicator(
+              color: p.primary,
+              onRefresh: () => refreshStreams([
+                () => ref.refresh(chatThreadsProvider.future),
+                () => ref.refresh(cloudItemsStreamProvider.future),
+              ]),
+              child: threadsState.when(
+                loading: () => _scrollable(Center(
+                  child: CircularProgressIndicator(
+                      color: p.primary, semanticsLabel: 'Memuat daftar pesan'),
+                )),
+                error: (_, __) => _scrollable(Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Gagal memuat daftar pesan.',
+                            style: TextStyle(color: p.textMuted)),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () => ref.invalidate(chatThreadsProvider),
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text('Coba lagi'),
+                        ),
+                      ],
                     ),
+                  ),
+                )),
+                data: (threads) => threads.isEmpty
+                    ? _scrollable(_empty(p))
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: threads.length,
+                        separatorBuilder: (_, __) =>
+                            Divider(height: 1, color: p.border, indent: 76),
+                        itemBuilder: (_, i) {
+                          final t = threads[i];
+                          return _ThreadTile(
+                            thread: t,
+                            currentUid: currentUid,
+                            itemModel: itemById[t.itemId],
+                          );
+                        },
+                      ),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _scrollable(Widget child) => CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [SliverFillRemaining(hasScrollBody: false, child: child)],
+      );
 
   Widget _empty(AppPalette p) => Center(
         child: Padding(

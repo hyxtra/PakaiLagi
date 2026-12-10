@@ -46,4 +46,71 @@ void main() {
       });
     }
   });
+
+  test('jenis penawaran dan kondisi diterapkan bersama pencarian', () {
+    final items = [
+      const ItemModel(
+          id: 'free',
+          title: 'Buku A',
+          category: 'Buku',
+          description: '',
+          listingType: ListingType.gratis,
+          condition: ItemCondition.good),
+      const ItemModel(
+          id: 'paid',
+          title: 'Buku B',
+          category: 'Buku',
+          description: '',
+          listingType: ListingType.tebusMurah,
+          condition: ItemCondition.good,
+          price: 10000),
+      const ItemModel(
+          id: 'other',
+          title: 'Buku C',
+          category: 'Buku',
+          description: '',
+          listingType: ListingType.tebusMurah,
+          condition: ItemCondition.likeNew,
+          price: 5000),
+    ];
+    final result = filterItems(
+        items: items,
+        query: 'buku',
+        condition: ItemCondition.good,
+        listingType: ListingType.tebusMurah);
+    expect(result.map((item) => item.id), ['paid']);
+  });
+
+  test('urutkan terbaru atau harga terendah dengan tanggal kosong di akhir',
+      () {
+    final items = [
+      ItemModel(
+          id: 'older',
+          title: 'A',
+          category: 'Buku',
+          description: '',
+          price: 10000,
+          createdAt: DateTime(2025)),
+      const ItemModel(
+          id: 'unknown',
+          title: 'B',
+          category: 'Buku',
+          description: '',
+          price: 0),
+      ItemModel(
+          id: 'newer',
+          title: 'C',
+          category: 'Buku',
+          description: '',
+          price: 10000,
+          createdAt: DateTime(2026)),
+    ];
+    expect(filterItems(items: items).map((item) => item.id),
+        ['newer', 'older', 'unknown']);
+    expect(
+        filterItems(items: items, sort: ItemSort.lowestPrice)
+            .map((item) => item.id),
+        ['unknown', 'newer', 'older']);
+    expect(items.first.id, 'older');
+  });
 }

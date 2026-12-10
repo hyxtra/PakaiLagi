@@ -14,6 +14,7 @@ import '../providers/theme_provider.dart';
 import '../repositories/firebase_repository.dart';
 import '../business/item_status_rules.dart';
 import '../services/user_messages.dart';
+import '../services/refresh_streams.dart';
 import '../business/share_formatter.dart';
 import '../providers/wallet_provider.dart';
 import '../widgets/payment_sheets.dart';
@@ -63,143 +64,153 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         .length;
     final requests = outgoing?.length;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
-      children: [
-        Semantics(
-          header: true,
-          child: Text('Profil',
-              style: TextStyle(
-                  fontSize: 20, fontWeight: FontWeight.w700, color: p.text)),
-        ),
-        const SizedBox(height: 18),
-        // Kartu identitas
-        Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: p.surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: p.border),
+    return RefreshIndicator(
+      color: p.primary,
+      onRefresh: () => refreshStreams([
+        () => ref.refresh(cloudProfileProvider.future),
+        () => ref.refresh(myCloudItemsStreamProvider.future),
+        () => ref.refresh(myOutgoingCloudRequestItemIdsProvider.future),
+        () => ref.refresh(walletTransactionsProvider.future),
+      ]),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        children: [
+          Semantics(
+            header: true,
+            child: Text('Profil',
+                style: TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.w700, color: p.text)),
           ),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 32,
-                backgroundColor: p.primary,
-                // Inisial hanya hiasan; nama lengkap dibacakan di sebelahnya.
-                child: ExcludeSemantics(
-                  child: Text(user?.initials ?? '?',
-                      style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: p.onPrimary)),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(user?.name ?? 'Pengguna',
+          const SizedBox(height: 18),
+          // Kartu identitas
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: p.border),
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 32,
+                  backgroundColor: p.primary,
+                  // Inisial hanya hiasan; nama lengkap dibacakan di sebelahnya.
+                  child: ExcludeSemantics(
+                    child: Text(user?.initials ?? '?',
                         style: TextStyle(
-                            fontSize: 17,
+                            fontSize: 22,
                             fontWeight: FontWeight.w800,
-                            color: p.text)),
-                    const SizedBox(height: 3),
-                    Text(user?.email ?? '-',
-                        style: TextStyle(fontSize: 13, color: p.textMuted)),
-                  ],
+                            color: p.onPrimary)),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(user?.name ?? 'Pengguna',
+                          style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: p.text)),
+                      const SizedBox(height: 3),
+                      Text(user?.email ?? '-',
+                          style: TextStyle(fontSize: 13, color: p.textMuted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          // Statistik
+          Row(
+            children: [
+              // "–" selama data belum termuat, bukan angka 0 yang menyesatkan.
+              _stat(myItems?.toString() ?? '–', 'Barang Saya'),
+              const SizedBox(width: 12),
+              _stat(given?.toString() ?? '–', 'Diberikan'),
+              const SizedBox(width: 12),
+              _stat(requests?.toString() ?? '–', 'Pengajuan'),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
-        // Statistik
-        Row(
-          children: [
-            // "–" selama data belum termuat, bukan angka 0 yang menyesatkan.
-            _stat(myItems?.toString() ?? '–', 'Barang Saya'),
-            const SizedBox(width: 12),
-            _stat(given?.toString() ?? '–', 'Diberikan'),
-            const SizedBox(width: 12),
-            _stat(requests?.toString() ?? '–', 'Pengajuan'),
-          ],
-        ),
-        const SizedBox(height: 22),
+          const SizedBox(height: 22),
 
-        // Saldo digital hasil pembayaran barang tebus murah.
-        _balanceCard(),
-        const SizedBox(height: 14),
+          // Saldo digital hasil pembayaran barang tebus murah.
+          _balanceCard(),
+          const SizedBox(height: 14),
 
-        // Mode gelap. MergeSemantics: TalkBack membacakan "Mode Gelap,
-        // sakelar, aktif/nonaktif" dalam satu fokus.
-        MergeSemantics(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          // Mode gelap. MergeSemantics: TalkBack membacakan "Mode Gelap,
+          // sakelar, aktif/nonaktif" dalam satu fokus.
+          MergeSemantics(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              decoration: BoxDecoration(
+                color: p.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: p.border),
+              ),
+              child: Row(
+                children: [
+                  Icon(isDark ? Icons.dark_mode : Icons.light_mode,
+                      size: 20, color: p.primary),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text('Mode Gelap',
+                        style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: p.text)),
+                  ),
+                  Switch(
+                    value: isDark,
+                    activeThumbColor: p.primary,
+                    onChanged: (_) =>
+                        ref.read(themeModeProvider.notifier).toggle(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+
+          // Menu
+          Container(
             decoration: BoxDecoration(
               color: p.surface,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: p.border),
             ),
-            child: Row(
+            child: Column(
               children: [
-                Icon(isDark ? Icons.dark_mode : Icons.light_mode,
-                    size: 20, color: p.primary),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text('Mode Gelap',
-                      style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: p.text)),
-                ),
-                Switch(
-                  value: isDark,
-                  activeThumbColor: p.primary,
-                  onChanged: (_) =>
-                      ref.read(themeModeProvider.notifier).toggle(),
-                ),
+                _menuTile(Icons.edit_outlined, 'Edit Profil',
+                    () => setState(() => _view = _View.edit)),
+                _divider(),
+                _menuTile(Icons.help_outline, 'Bantuan & Panduan',
+                    () => setState(() => _view = _View.help)),
               ],
             ),
           ),
-        ),
-        const SizedBox(height: 14),
-
-        // Menu
-        Container(
-          decoration: BoxDecoration(
-            color: p.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: p.border),
-          ),
-          child: Column(
-            children: [
-              _menuTile(Icons.edit_outlined, 'Edit Profil',
-                  () => setState(() => _view = _View.edit)),
-              _divider(),
-              _menuTile(Icons.help_outline, 'Bantuan & Panduan',
-                  () => setState(() => _view = _View.help)),
-            ],
-          ),
-        ),
-        const SizedBox(height: 22),
-        SizedBox(
-          height: 52,
-          child: OutlinedButton.icon(
-            onPressed: _confirmSignOut,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: p.danger,
-              side: BorderSide(color: p.danger.withValues(alpha: 0.5)),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
+          const SizedBox(height: 22),
+          SizedBox(
+            height: 52,
+            child: OutlinedButton.icon(
+              onPressed: _confirmSignOut,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: p.danger,
+                side: BorderSide(color: p.danger.withValues(alpha: 0.5)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+              ),
+              icon: const Icon(Icons.logout, size: 19),
+              label: const Text('Keluar',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
             ),
-            icon: const Icon(Icons.logout, size: 19),
-            label: const Text('Keluar',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -461,7 +472,7 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
       );
       messenger.result(outcome,
           done: 'Profil dan alamat pengambilan berhasil disimpan',
-          queued: 'Profil dan alamat tersimpan di perangkat. $queuedSuffix');
+          queued: 'Perubahan profil belum dikonfirmasi server. $queuedSuffix');
     } catch (error) {
       showAppSnackBar(messenger,
           friendlyError(error, fallback: 'Gagal menyimpan profil. Coba lagi.'),

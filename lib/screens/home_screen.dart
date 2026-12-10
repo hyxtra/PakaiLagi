@@ -9,8 +9,9 @@ import '../providers/auth_provider.dart';
 import '../providers/cloud_item_provider.dart';
 import '../providers/notification_provider.dart';
 import '../router/app_router.dart';
+import '../services/refresh_streams.dart';
 import '../theme/app_palette.dart';
-import '../widgets/accessible_tap.dart';
+import '../widgets/catalog_filter_sheet.dart';
 import '../widgets/home_sections.dart';
 import '../widgets/item_card.dart';
 
@@ -36,16 +37,58 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
   String _query = '';
-  String _cat = 'Semua';
-  String _condition = 'Semua';
+  CatalogFilters _filters = const CatalogFilters();
   final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
+  bool _keyboardWasVisible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final visible = View.of(context).viewInsets.bottom > 0;
+    if (_keyboardWasVisible && !visible && _searchFocus.hasFocus) {
+      _searchFocus.unfocus();
+    }
+    _keyboardWasVisible = visible;
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
+    _searchFocus.dispose();
     super.dispose();
+  }
+
+  Future<void> _openFilters() async {
+    FocusScope.of(context).unfocus();
+    final result = await showModalBottomSheet<CatalogFilterResult>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.palette.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      builder: (_) => CatalogFilterSheet(initial: _filters),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _filters = result.filters;
+      if (result.clearSearch) {
+        _query = '';
+        _searchController.clear();
+      }
+    });
   }
 
   /// Konversi data Firestore Map → Item model agar bisa pakai ItemCard.
@@ -83,13 +126,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final filtered = filterItems(
       items: cloudItems,
       query: _query,
-      category: _cat,
-      condition: _condition,
+      category: _filters.category,
+      condition: _filters.condition,
+      listingType: _filters.listingType,
+      sort: _filters.sort,
     ).map(_cloudMapToItem).toList(growable: false);
-    final cats = ['Semua', ...kCategories.map((c) => c.name)];
-    final chipHeight =
-        MediaQuery.textScalerOf(context).scale(36).clamp(36.0, 80.0);
-    final chipRowHeight = chipHeight < 48 ? 48.0 : chipHeight;
 
     // Header: sapaan, pencarian, banner, ringkasan, kategori, filter kondisi.
     // Seluruh Beranda menggulir sebagai satu kolom, sehingga tidak ada
@@ -110,124 +151,121 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ),
         const SizedBox(height: 14),
-        // Search
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: TextField(
-            controller: _searchController,
-            onChanged: (v) => setState(() {
-              _query = v;
-              if (v.trim().isEmpty) {
-                _cat = 'Semua';
-                _condition = 'Semua';
-              }
-            }),
-            // Tombol keyboard "Cari" menutup keyboard agar hasil terlihat.
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => FocusScope.of(context).unfocus(),
-            style: TextStyle(color: p.text),
-            decoration: InputDecoration(
-              hintText: 'Cari barang di sekitar kamu...',
-              hintStyle: TextStyle(color: p.textMuted),
-              prefixIcon:
-                  Icon(Icons.search_rounded, color: p.textMuted, size: 22),
-              suffixIcon: _query.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Hapus pencarian',
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() {
-                          _query = '';
-                          _cat = 'Semua';
-                          _condition = 'Semua';
-                        });
-                      },
-                      icon: Icon(Icons.close_rounded,
-                          color: p.textMuted, size: 20),
+          child: Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  focusNode: _searchFocus,
+                  onChanged: (value) => setState(() => _query = value),
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => FocusScope.of(context).unfocus(),
+                  onTapOutside: (_) => FocusScope.of(context).unfocus(),
+                  style: TextStyle(color: p.text),
+                  decoration: InputDecoration(
+                    hintText: 'Cari barang di sekitar kamu...',
+                    hintStyle: TextStyle(color: p.textMuted),
+                    prefixIcon: Icon(Icons.search_rounded, color: p.textMuted),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Hapus pencarian',
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _query = '');
+                            },
+                            icon: Icon(Icons.close_rounded, color: p.textMuted),
+                          ),
+                    filled: true,
+                    fillColor: p.surface,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: BorderSide(color: p.border),
                     ),
-              filled: true,
-              fillColor: p.surface,
-              contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(28),
-                borderSide: BorderSide(color: p.border),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(28),
-                borderSide: BorderSide(color: p.border),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(28),
-                borderSide: BorderSide(color: p.primary, width: 1.5),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 4),
-        const SizedBox(height: 18),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Semantics(
-            header: true,
-            child: Text('Kategori',
-                style: TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.w800, color: p.text)),
-          ),
-        ),
-        const SizedBox(height: 10),
-        CategoryTileRow(
-          categories: cats,
-          selected: _cat,
-          onSelected: (c) => setState(() => _cat = c),
-        ),
-        const SizedBox(height: 6),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Text('Kondisi barang',
-              style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: p.textMuted)),
-        ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: chipRowHeight,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: ItemCondition.all.length + 1,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, index) {
-              final condition =
-                  index == 0 ? 'Semua' : ItemCondition.all[index - 1];
-              final active = condition == _condition;
-              return AccessibleTap(
-                onTap: () => setState(() => _condition = condition),
-                label: 'Filter kondisi $condition',
-                selected: active,
-                radio: true,
-                borderRadius: BorderRadius.circular(30),
-                child: Container(
-                  height: chipHeight,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: active ? p.primarySoft : p.surface,
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: active ? p.primary : p.border),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: BorderSide(color: p.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: BorderSide(color: p.primary, width: 1.5),
+                    ),
                   ),
-                  child: Text(condition,
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: active ? p.primary : p.textMuted)),
                 ),
-              );
-            },
+              ),
+              const SizedBox(width: 10),
+              Semantics(
+                button: true,
+                label: _filters.activeCount == 0
+                    ? 'Buka filter'
+                    : 'Buka filter, ${_filters.activeCount} filter aktif',
+                child: Tooltip(
+                  message: 'Filter dan urutkan',
+                  child: Material(
+                    color: _filters.activeCount > 0 ? p.primarySoft : p.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      side: BorderSide(
+                        color: _filters.activeCount > 0 ? p.primary : p.border,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      excludeFromSemantics: true,
+                      onTap: _openFilters,
+                      child: SizedBox(
+                        width: 64,
+                        height: 54,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.tune_rounded,
+                                    color: p.primary, size: 21),
+                                const SizedBox(height: 1),
+                                Text('Filter',
+                                    style: TextStyle(
+                                        color: p.primary,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700)),
+                              ],
+                            ),
+                            if (_filters.activeCount > 0)
+                              Positioned(
+                                top: 5,
+                                right: 5,
+                                child: Container(
+                                  padding: const EdgeInsets.all(3),
+                                  constraints: const BoxConstraints(
+                                      minWidth: 18, minHeight: 18),
+                                  decoration: BoxDecoration(
+                                      color: p.primary, shape: BoxShape.circle),
+                                  child: Text(
+                                    '${_filters.activeCount}',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                        color: p.onPrimary,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 24),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Semantics(
@@ -305,15 +343,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return SafeArea(
       bottom: false,
       child: LayoutBuilder(
-        builder: (context, constraints) => CustomScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            SliverToBoxAdapter(child: header),
-            if (showList)
-              _buildItemSliver(filtered, constraints.maxWidth)
-            else
-              SliverToBoxAdapter(child: body(embedded: true)),
-          ],
+        builder: (context, constraints) => RefreshIndicator(
+          color: p.primary,
+          onRefresh: () => refreshStreams([
+            () => ref.refresh(cloudItemsStreamProvider.future),
+            () => ref.refresh(cloudProfileProvider.future),
+            () => ref.refresh(cloudNotificationsProvider.future),
+          ]),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              SliverToBoxAdapter(child: header),
+              if (showList)
+                _buildItemSliver(filtered, constraints.maxWidth)
+              else
+                SliverToBoxAdapter(child: body(embedded: true)),
+            ],
+          ),
         ),
       ),
     );

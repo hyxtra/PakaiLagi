@@ -78,7 +78,7 @@ class _FakePostItemNotifier extends PostItemNotifier {
     required String address,
     String? imageUrl,
   }) async {
-    // Simulasikan submit sukses tanpa side-effect
+    // Kembalikan submit sukses tanpa side-effect.
     return true;
   }
 }
@@ -268,7 +268,7 @@ void main() {
   // ═══════════════════════════════════════════════════════════════════════════
   testWidgets('Kondisi 6: Tombol berubah jadi loading saat submit',
       (tester) async {
-    // Langsung set state ke isSubmitting=true (simulasi proses submit)
+    // Langsung set state ke isSubmitting=true untuk menguji proses submit.
     await tester.pumpWidget(
       _buildTestAppWithState(
         const PostItemLoaded(

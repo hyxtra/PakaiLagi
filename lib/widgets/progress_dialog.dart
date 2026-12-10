@@ -120,7 +120,7 @@ class AppMessenger {
     if (outcome == WriteOutcome.synced) {
       success(done);
     } else {
-      info(queued ?? '$done $queuedSuffix');
+      info(queued ?? 'Hasil belum dikonfirmasi server. $queuedSuffix');
     }
   }
 

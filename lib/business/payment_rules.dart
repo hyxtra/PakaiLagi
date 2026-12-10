@@ -68,7 +68,7 @@ String paymentSummary(
       return '';
     case PaymentPhase.paid:
       return request?.paymentStatus == 'cod'
-          ? 'Dibayar di tempat (COD)'
+          ? 'Bayar di tempat (COD) dipilih'
           : 'Sudah dibayar via ${request?.paymentMethod ?? '-'}';
     case PaymentPhase.expired:
       return 'Waktu pembayaran habis';
