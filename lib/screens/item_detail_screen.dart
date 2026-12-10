@@ -6,6 +6,7 @@ import '../data/pickup_methods.dart';
 import '../business/image_base64.dart';
 import '../business/item_ownership.dart';
 import '../business/item_status_rules.dart';
+import '../business/payment_rules.dart';
 import '../models/cloud_pickup_request.dart';
 import '../business/share_formatter.dart';
 import '../models/item.dart';
@@ -14,6 +15,7 @@ import '../providers/auth_provider.dart';
 import '../providers/cloud_item_provider.dart';
 import '../providers/items_provider.dart';
 import '../providers/requests_provider.dart';
+import '../providers/wallet_provider.dart';
 import '../repositories/firebase_repository.dart';
 import '../services/firebase_auth_service.dart';
 import '../services/location_service.dart';
@@ -23,6 +25,7 @@ import '../theme/app_palette.dart';
 import '../widgets/blurred_loading_overlay.dart';
 import '../widgets/accessible_tap.dart';
 import '../widgets/badges.dart';
+import '../widgets/payment_sheets.dart';
 import '../widgets/photo_placeholder.dart';
 import '../widgets/pin_preview_map.dart';
 import '../widgets/progress_dialog.dart';
@@ -70,7 +73,8 @@ class ItemDetailScreen extends ConsumerWidget {
               ownerPhone: '',
               status: data.status == 'completed'
                   ? ItemStatus.completed
-                  : data.status == 'reserved'
+                  : data.status == 'reserved' &&
+                          !data.isReservationExpired(DateTime.now())
                       ? ItemStatus.reserved
                       : ItemStatus.available,
               swatch: const Color(0xFFF4A27F),
@@ -162,6 +166,38 @@ class ItemDetailScreen extends ConsumerWidget {
         ((!isOwner && myRequest != null) ||
             (isOwner && item.status != ItemStatus.available));
 
+    // Nomor HP pemberi mengikuti aturan privasi alamat: tampil untuk pemilik
+    // (dari profilnya sendiri) dan peminta yang pengajuannya sudah diterima.
+    // Hitung mundur batas bayar (diperbarui tiap menit).
+    ref.watch(minuteTickProvider);
+    final now = DateTime.now();
+    final paymentRequest = isOwner ? acceptedRequest : myRequest;
+    final phase = paymentPhase(paymentRequest, cloudModel, now);
+    final paymentNote = paymentSummary(phase, paymentRequest, cloudModel, now);
+    // Barang tebus belum dibayar: pemilik belum bisa menandai selesai.
+    final ownerAwaitingPayment = isOwner &&
+        cloudModel != null &&
+        item.status == ItemStatus.reserved &&
+        cloudModel.needsPayment &&
+        !cloudModel.paid;
+    final requesterAccepted = myRequest?.status == 'accepted';
+    var ownerPhone = item.ownerPhone;
+    if (isCloudItem && ownerPhone.isEmpty) {
+      if (isOwner) {
+        ownerPhone = ref.watch(cloudProfileProvider).valueOrNull?.phone ?? '';
+      } else if (requesterAccepted) {
+        ownerPhone = ref
+                .watch(cloudItemPrivateLocationProvider(item.id))
+                .valueOrNull
+                ?.phone ??
+            '';
+      }
+    }
+    final phoneNote = ownerPhone.isNotEmpty
+        ? ownerPhone
+        : (isCloudItem && !isOwner && !requesterAccepted
+            ? 'Nomor HP dibagikan setelah pengajuan diterima'
+            : 'Nomor HP tidak dicantumkan');
     return Scaffold(
       backgroundColor: p.bg,
       body: Column(
@@ -215,7 +251,9 @@ class ItemDetailScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 16),
                       _ItemInfoCard(
-                          item: item, postedAt: cloudModel?.createdAt),
+                          item: item,
+                          postedAt: cloudModel?.createdAt,
+                          paymentNote: paymentNote),
                       const SizedBox(height: 20),
                       Semantics(
                         header: true,
@@ -296,10 +334,7 @@ class ItemDetailScreen extends ConsumerWidget {
                                     // Sebelumnya teks kosong (nomor HP belum
                                     // disimpan di data barang).
                                     Expanded(
-                                      child: Text(
-                                          item.ownerPhone.isNotEmpty
-                                              ? item.ownerPhone
-                                              : 'Nomor HP tidak dicantumkan',
+                                      child: Text(phoneNote,
                                           style: TextStyle(
                                               fontSize: 13,
                                               color: p.textMuted)),
@@ -391,17 +426,24 @@ class ItemDetailScreen extends ConsumerWidget {
                         width: double.infinity,
                         height: 54,
                         child: ElevatedButton.icon(
-                          onPressed: () => _confirmComplete(
-                              context, ref, item, acceptedRequest),
+                          onPressed: ownerAwaitingPayment
+                              ? null
+                              : () => _confirmComplete(
+                                  context, ref, item, acceptedRequest),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: p.primary,
                             foregroundColor: p.onPrimary,
+                            disabledBackgroundColor: p.surfaceAlt,
+                            disabledForegroundColor: p.textMuted,
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14)),
                           ),
                           icon: const Icon(Icons.task_alt),
-                          label: const Text('Tandai Serah Terima Selesai',
-                              style: TextStyle(
+                          label: Text(
+                              ownerAwaitingPayment
+                                  ? 'Menunggu Pembayaran Peminta'
+                                  : 'Tandai Serah Terima Selesai',
+                              style: const TextStyle(
                                   fontSize: 16, fontWeight: FontWeight.w700)),
                         ),
                       ),
@@ -436,7 +478,9 @@ class ItemDetailScreen extends ConsumerWidget {
                 child: _requestButton(context, ref, p, item,
                     available: available,
                     isCloudItem: isCloudItem,
-                    myRequestStatus: myRequest?.status),
+                    myRequestStatus: myRequest?.status,
+                    phase: phase,
+                    cloudModel: cloudModel),
               ),
             ),
         ],
@@ -561,7 +605,12 @@ class ItemDetailScreen extends ConsumerWidget {
     required bool available,
     required bool isCloudItem,
     required String? myRequestStatus,
+    PaymentPhase phase = PaymentPhase.notRequired,
+    ItemModel? cloudModel,
   }) {
+    final payNow = myRequestStatus == 'accepted' &&
+        phase == PaymentPhase.awaiting &&
+        cloudModel != null;
     final (String label, IconData icon, bool enabled) =
         switch (myRequestStatus) {
       'pending' => (
@@ -569,8 +618,27 @@ class ItemDetailScreen extends ConsumerWidget {
           Icons.hourglass_top_rounded,
           false
         ),
-      'accepted' => ('Pengajuan Diterima', Icons.check_circle_outline, false),
-      'rejected' => ('Pengajuan Ditolak', Icons.info_outline, false),
+      'accepted' => switch (phase) {
+          PaymentPhase.awaiting => (
+              'Bayar ${ShareFormatter.formatRupiah(item.price)}',
+              Icons.payments_rounded,
+              true
+            ),
+          PaymentPhase.paid => (
+              'Sudah Dibayar',
+              Icons.check_circle_outline,
+              false
+            ),
+          PaymentPhase.expired => (
+              'Waktu Pembayaran Habis',
+              Icons.timer_off_outlined,
+              false
+            ),
+          _ => ('Pengajuan Diterima', Icons.check_circle_outline, false),
+        },
+      'rejected' => phase == PaymentPhase.expired
+          ? ('Waktu Pembayaran Habis', Icons.timer_off_outlined, false)
+          : ('Pengajuan Ditolak', Icons.info_outline, false),
       _ => available
           ? ('Ajukan Pengambilan', Icons.card_giftcard, true)
           : ('Barang Tidak Tersedia', Icons.block, false),
@@ -579,10 +647,13 @@ class ItemDetailScreen extends ConsumerWidget {
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton.icon(
-        onPressed: enabled
-            ? () =>
-                _openRequestSheet(context, ref, item, isCloudItem: isCloudItem)
-            : null,
+        onPressed: payNow
+            ? () => showPaymentSheet(context, ref,
+                itemId: item.id, itemTitle: item.title, amount: item.price)
+            : enabled
+                ? () => _openRequestSheet(context, ref, item,
+                    isCloudItem: isCloudItem)
+                : null,
         style: ElevatedButton.styleFrom(
           // Tinggi minimum 52 tetapi boleh
           // bertambah bila ukuran font HP diperbesar.
@@ -1023,10 +1094,14 @@ class _PickupLocationSection extends ConsumerWidget {
 
 /// Ringkasan informasi barang: harga, kondisi, metode pengambilan, tanggal.
 class _ItemInfoCard extends StatelessWidget {
-  const _ItemInfoCard({required this.item, this.postedAt});
+  const _ItemInfoCard(
+      {required this.item, this.postedAt, this.paymentNote = ''});
 
   final Item item;
   final DateTime? postedAt;
+
+  /// Status pembayaran (kosong bila tidak berlaku).
+  final String paymentNote;
 
   static const _months = [
     'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli',
@@ -1059,6 +1134,8 @@ class _ItemInfoCard extends StatelessWidget {
           item.pickupMethods.join(', '),
           false,
         ),
+      if (paymentNote.isNotEmpty)
+        (Icons.payments_outlined, 'Pembayaran', paymentNote, false),
       if (postedAt != null)
         (Icons.event_outlined, 'Diposting', _date(postedAt!), false),
     ];

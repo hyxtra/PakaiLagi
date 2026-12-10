@@ -13,6 +13,8 @@ import '../models/cloud_notification.dart';
 import '../models/chat_message.dart';
 import '../business/image_base64.dart';
 import '../business/item_status_rules.dart';
+import '../business/payment_rules.dart';
+import '../models/wallet_transaction.dart';
 
 // =============================================================================
 // firebase_repository.dart
@@ -98,6 +100,7 @@ class FirebaseRepository {
     required List<String> pickupMethods,
     double? latitude,
     double? longitude,
+    String ownerPhone = '',
     List<Uint8List> additionalImageBytes = const [],
     String condition = 'Layak Pakai',
     String listingType = 'gratis',
@@ -152,6 +155,7 @@ class FirebaseRepository {
       'address': fullAddress,
       'latitude': latitude,
       'longitude': longitude,
+      if (ownerPhone.trim().isNotEmpty) 'phone': ownerPhone.trim(),
     });
     await batch.commit();
     return itemRef.id;
@@ -282,7 +286,9 @@ class FirebaseRepository {
     if (ownerId == requesterId) {
       throw Exception('Tidak dapat mengajukan barang sendiri.');
     }
-    if (itemData['status'] != ItemStatusRules.available) {
+    // Tersedia, atau pesanan tebus sebelumnya yang tidak dibayar sampai batas
+    // waktu (kembali ke katalog).
+    if (!ItemModel.fromMap(itemData, id: itemId).isListed(DateTime.now())) {
       throw Exception('Barang ini sudah tidak tersedia.');
     }
 
@@ -415,6 +421,8 @@ class FirebaseRepository {
     // lain yang masih menunggu ikut ditolak dalam batch yang sama, supaya
     // tidak menggantung selamanya dan tombol Terima-nya tidak menyesatkan.
     final autoRejected = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+    // Pesanan lama yang sudah disetujui tetapi tidak dibayar (kedaluwarsa).
+    final expiredAccepted = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
     if (accepted) {
       final ownerId = requestData['ownerId'] as String? ?? '';
       if (ownerId.isNotEmpty) {
@@ -423,6 +431,8 @@ class FirebaseRepository {
             .where('itemId', isEqualTo: itemId)
             .where('ownerId', isEqualTo: ownerId)
             .get();
+        expiredAccepted.addAll(others.docs.where((doc) =>
+            doc.id != requestId && doc.data()['status'] == 'accepted'));
         autoRejected.addAll(others.docs.where(
             (doc) => doc.id != requestId && doc.data()['status'] == 'pending'));
       }
@@ -439,10 +449,24 @@ class FirebaseRepository {
         'decidedAt': FieldValue.serverTimestamp(),
       });
     }
+    for (final old in expiredAccepted) {
+      batch.update(old.reference, {
+        'status': 'rejected',
+        'decidedAt': FieldValue.serverTimestamp(),
+        'paymentStatus': 'expired',
+      });
+    }
     if (accepted) {
+      // Barang tebus murah: peminta punya 5 jam untuk membayar, setelah itu
+      // pesanan tidak sah dan barang kembali ke katalog.
+      final needsPayment = itemData['listingType'] == 'tebus_murah' &&
+          ((itemData['price'] as num?)?.toInt() ?? 0) > 0;
       batch.update(_firestore.collection(_itemsCollection).doc(itemId), {
         'status': ItemStatusRules.reserved,
         'updatedAt': FieldValue.serverTimestamp(),
+        if (needsPayment)
+          'reservedUntil':
+              Timestamp.fromDate(DateTime.now().add(kPaymentWindow)),
       });
     }
     await batch.commit();
@@ -477,6 +501,178 @@ class FirebaseRepository {
           ))
           .then<void>((_) {}, onError: (Object _) {}));
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // PEMBAYARAN & SALDO
+  // ---------------------------------------------------------------------------
+
+  static const String _walletCollection = 'walletTransactions';
+
+  /// Peminta membayar barang tebus murah yang sudah disetujui. Pembayaran
+  /// tidak memakai uang sungguhan. Metode non-COD menambah saldo
+  /// pemberi; COD hanya menandai bahwa pembayaran dilakukan saat bertemu.
+  Future<void> payForRequest({
+    required String itemId,
+    required String method,
+  }) async {
+    final requesterId = (await _authService.ensureSignedIn()).uid;
+    final requestRef = _firestore
+        .collection(_requestsCollection)
+        .doc(requestIdFor(itemId, requesterId));
+    final itemRef = _firestore.collection(_itemsCollection).doc(itemId);
+    final requestSnap = await requestRef.get();
+    final itemSnap = await itemRef.get();
+    final request = requestSnap.exists
+        ? CloudPickupRequest.fromFirestore(requestSnap)
+        : null;
+    final item = itemSnap.exists ? ItemModel.fromFirestore(itemSnap) : null;
+    if (request == null || item == null || request.status != 'accepted') {
+      throw Exception('Pengajuan belum disetujui pemberi.');
+    }
+    if (!item.needsPayment) {
+      throw Exception('Barang ini tidak memerlukan pembayaran.');
+    }
+    if (request.isPaid || item.paid) {
+      throw Exception('Barang ini sudah dibayar.');
+    }
+    final until = item.reservedUntil;
+    if (until != null && DateTime.now().isAfter(until)) {
+      throw Exception('Waktu pembayaran sudah habis.');
+    }
+    if (!kPaymentMethods.contains(method)) {
+      throw Exception('Pilih metode pembayaran.');
+    }
+    final isCod = method == kPaymentCod;
+    final batch = _firestore.batch()
+      ..update(requestRef, {
+        'paymentStatus': isCod ? 'cod' : 'paid',
+        'paymentMethod': method,
+        'paidAt': FieldValue.serverTimestamp(),
+      })
+      ..update(itemRef, {
+        'paid': true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    if (!isCod) {
+      batch.set(_firestore.collection(_walletCollection).doc(), {
+        'userId': item.donorId,
+        'payerId': requesterId,
+        'type': WalletTransaction.paymentIn,
+        'amount': item.price,
+        'itemId': itemId,
+        'itemTitle': item.title,
+        'counterpartName': request.requesterName,
+        'method': method,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+    batch.set(
+      _firestore.collection(_notificationsCollection).doc(),
+      _notificationData(
+        recipientId: item.donorId,
+        senderName: request.requesterName,
+        title: isCod ? 'Bayar di tempat dipilih' : 'Pembayaran diterima',
+        body: isCod
+            ? '${request.requesterName} akan membayar "${item.title}" saat bertemu.'
+            : '${request.requesterName} membayar ${_rupiah(item.price)} untuk "${item.title}". Saldo kamu bertambah.',
+        itemId: itemId,
+      ),
+    );
+    await batch.commit();
+  }
+
+  static String _rupiah(int amount) {
+    final digits = amount.abs().toString();
+    final groups = <String>[];
+    for (var end = digits.length; end > 0; end -= 3) {
+      groups.insert(0, digits.substring(end - 3 < 0 ? 0 : end - 3, end));
+    }
+    return 'Rp${groups.join('.')}';
+  }
+
+  /// Dipanggil perangkat pemilik: pesanan tebus yang tidak dibayar sampai
+  /// batas waktu dibatalkan, barang kembali tersedia di katalog, dan peminta
+  /// diberi tahu. Tidak melakukan apa pun bila belum kedaluwarsa.
+  Future<bool> expireReservation(String itemId) async {
+    final uid = (await _authService.ensureSignedIn()).uid;
+    final itemRef = _firestore.collection(_itemsCollection).doc(itemId);
+    final itemSnap = await itemRef.get();
+    if (!itemSnap.exists) return false;
+    final item = ItemModel.fromFirestore(itemSnap);
+    if (item.donorId != uid || !item.isReservationExpired(DateTime.now())) {
+      return false;
+    }
+    final requests = await _firestore
+        .collection(_requestsCollection)
+        .where('itemId', isEqualTo: itemId)
+        .where('ownerId', isEqualTo: uid)
+        .get();
+    final stale = requests.docs
+        .where((doc) => doc.data()['status'] == 'accepted')
+        .toList();
+    final batch = _firestore.batch()
+      ..update(itemRef, {
+        'status': ItemStatusRules.available,
+        'reservedUntil': FieldValue.delete(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    for (final doc in stale) {
+      batch.update(doc.reference, {
+        'status': 'rejected',
+        'decidedAt': FieldValue.serverTimestamp(),
+        'paymentStatus': 'expired',
+      });
+    }
+    await batch.commit();
+    for (final doc in stale) {
+      unawaited(_firestore
+          .collection(_notificationsCollection)
+          .add(_notificationData(
+            recipientId: doc.data()['requesterId'] as String? ?? '',
+            senderName: item.ownerName,
+            title: 'Waktu pembayaran habis',
+            body:
+                'Pesanan "${item.title}" dibatalkan karena tidak dibayar dalam 5 jam.',
+            itemId: itemId,
+          ))
+          .then<void>((_) {}, onError: (Object _) {}));
+    }
+    return true;
+  }
+
+  /// Riwayat saldo milik [uid] (terbaru di atas). Saldo = pemasukan - penarikan.
+  Stream<List<WalletTransaction>> getWalletTransactions(String uid) {
+    return _firestore
+        .collection(_walletCollection)
+        .where('userId', isEqualTo: uid)
+        .snapshots()
+        .map((snapshot) {
+      final list = snapshot.docs.map(WalletTransaction.fromFirestore).toList();
+      list.sort((a, b) => (b.createdAt ?? DateTime.now())
+          .compareTo(a.createdAt ?? DateTime.now()));
+      return list;
+    });
+  }
+
+  /// Tarik saldo ke bank. Pemanggil wajib memastikan [amount]
+  /// tidak melebihi saldo.
+  Future<void> withdrawBalance({
+    required int amount,
+    required String bank,
+  }) async {
+    final uid = (await _authService.ensureSignedIn()).uid;
+    if (amount <= 0) throw Exception('Nominal penarikan tidak valid.');
+    if (!kWithdrawBanks.contains(bank)) {
+      throw Exception('Pilih bank tujuan.');
+    }
+    await _firestore.collection(_walletCollection).add({
+      'userId': uid,
+      'type': WalletTransaction.withdraw,
+      'amount': amount,
+      'method': 'Bank $bank',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
   }
 
   // ---------------------------------------------------------------------------

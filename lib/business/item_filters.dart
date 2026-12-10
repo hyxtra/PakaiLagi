@@ -8,10 +8,14 @@ List<ItemModel> filterItems({
   String query = '',
   String category = 'Semua',
   String condition = 'Semua',
+  DateTime? now,
 }) {
+  final at = now ?? DateTime.now();
   final normalizedQuery = query.trim().toLowerCase();
   return items.where((item) {
-    if (item.status != 'available') return false;
+    // Barang tersedia, atau pesanan tebus yang tidak dibayar sampai batas
+    // waktu (kembali ke katalog).
+    if (!item.isListed(at)) return false;
     final matchesQuery = normalizedQuery.isEmpty ||
         item.title.toLowerCase().contains(normalizedQuery);
     final matchesCategory = category == 'Semua' || item.category == category;

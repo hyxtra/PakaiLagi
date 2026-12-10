@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
@@ -15,12 +16,34 @@ class PhotoPlaceholder extends StatelessWidget {
     this.height = 92,
     this.radius = 14,
     this.large = false,
+    this.decodeWidth,
   });
 
   final Item item;
   final double height;
   final double radius;
   final bool large;
+
+  /// Lebar (piksel) tempat foto di-decode. Foto kecil di kartu tidak perlu
+  /// di-decode pada resolusi penuh, sehingga hemat memori dan lebih mulus.
+  final int? decodeWidth;
+
+  /// Foto Base64 yang sudah didekode. Tanpa ini, setiap rebuild (mengetik di
+  /// pencarian, menggulir) mendekode ulang semua foto di layar.
+  static final Map<String, Uint8List> _decoded = {};
+  static const _maxCached = 40;
+
+  static Uint8List _decode(String raw) {
+    final hit = _decoded.remove(raw);
+    if (hit != null) {
+      _decoded[raw] = hit; // pindahkan ke posisi paling baru
+      return hit;
+    }
+    final bytes = base64Decode(raw.substring('base64:'.length));
+    _decoded[raw] = bytes;
+    if (_decoded.length > _maxCached) _decoded.remove(_decoded.keys.first);
+    return bytes;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +61,7 @@ class PhotoPlaceholder extends StatelessWidget {
     // agar string Base64 tidak diteruskan ke Image.network.
     if (item.imageUrl != null && item.imageUrl!.startsWith('base64:')) {
       try {
-        final bytes = base64Decode(item.imageUrl!.substring('base64:'.length));
+        final bytes = _decode(item.imageUrl!);
         return ClipRRect(
           borderRadius: BorderRadius.circular(radius),
           child: SizedBox(
@@ -46,6 +69,8 @@ class PhotoPlaceholder extends StatelessWidget {
             width: double.infinity,
             child: Image.memory(bytes,
                 fit: BoxFit.cover,
+                cacheWidth: decodeWidth,
+                gaplessPlayback: true,
                 errorBuilder: (_, __, ___) => _gradientFallback()),
           ),
         );

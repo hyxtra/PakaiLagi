@@ -3,16 +3,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../business/item_status_rules.dart';
+import '../business/payment_rules.dart';
+import '../business/share_formatter.dart';
 import '../models/cloud_pickup_request.dart';
 import '../models/item.dart';
 import '../models/item_model.dart';
 import '../providers/cloud_item_provider.dart';
+import '../providers/wallet_provider.dart';
 import '../repositories/firebase_repository.dart';
 import '../router/app_router.dart';
 import '../services/user_messages.dart';
 import '../theme/app_palette.dart';
 import '../widgets/accessible_tap.dart';
 import '../widgets/badges.dart';
+import '../widgets/payment_sheets.dart';
 import '../widgets/photo_placeholder.dart';
 import '../widgets/progress_dialog.dart';
 import '../widgets/transaction_progress.dart';
@@ -37,6 +41,8 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     final outgoingRequests = ref.watch(myOutgoingCloudRequestsProvider);
     final incomingRequests = ref.watch(myIncomingCloudRequestsProvider);
     final cloudItems = ref.watch(cloudItemsStreamProvider);
+    // Hitung mundur batas bayar diperbarui tiap menit.
+    ref.watch(minuteTickProvider);
 
     return SafeArea(
       bottom: false,
@@ -116,7 +122,9 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     // Pengajuan aktif = pending, atau accepted selama item belum completed.
     final activeRequests = requests.where((req) {
       final item = itemById[req.itemId];
-      if (req.status == 'pending') return true;
+      // Barang yang sudah dihapus pemiliknya tidak bisa diproses lagi, jangan
+      // biarkan pengajuannya tampil "menunggu" selamanya.
+      if (req.status == 'pending') return item != null;
       if (req.status == 'accepted' &&
           item != null &&
           item.status != ItemStatusRules.completed) {
@@ -144,6 +152,12 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
         return _RequesterTransactionCard(
           request: req,
           itemModel: model,
+          onPay: model == null
+              ? null
+              : () => showPaymentSheet(context, ref,
+                  itemId: model.id,
+                  itemTitle: model.title,
+                  amount: model.price),
           onOpenTimeline: () => _showTimelineSheet(
             context,
             title: model?.title ?? 'Detail Progress',
@@ -219,7 +233,9 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
           itemModel: model,
           pendingCount: pendingCount,
           acceptedRequest: acceptedReq,
-          onComplete: model.status == ItemStatusRules.reserved
+          // Barang tebus murah baru bisa ditandai selesai setelah dibayar.
+          onComplete: model.status == ItemStatusRules.reserved &&
+                  !(model.needsPayment && !model.paid)
               ? () => _confirmComplete(context, model, acceptedReq)
               : null,
           onOpenTimeline: () => _showTimelineSheet(
@@ -643,12 +659,14 @@ class _RequesterTransactionCard extends StatelessWidget {
     required this.request,
     required this.itemModel,
     required this.onOpenTimeline,
+    this.onPay,
     this.isHistory = false,
   });
 
   final CloudPickupRequest request;
   final ItemModel? itemModel;
   final VoidCallback onOpenTimeline;
+  final VoidCallback? onPay;
   final bool isHistory;
 
   @override
@@ -656,6 +674,8 @@ class _RequesterTransactionCard extends StatelessWidget {
     final p = context.palette;
     final item = itemModel == null ? null : _cloudToItem(itemModel!);
     final itemStatus = item?.status ?? ItemStatus.available;
+    final payNow = DateTime.now();
+    final payPhase = paymentPhase(request, itemModel, payNow);
     final steps = buildTransactionStepsWithDates(
       itemStatus: itemStatus,
       request: request,
@@ -665,6 +685,10 @@ class _RequesterTransactionCard extends StatelessWidget {
     );
 
     final (String badgeText, Color badgeColor) = switch (request.status) {
+      'rejected' when request.paymentStatus == 'expired' => (
+          'WAKTU HABIS',
+          p.danger
+        ),
       'rejected' => ('DITOLAK', p.danger),
       'accepted' when itemStatus == ItemStatus.completed => (
           'SELESAI',
@@ -749,6 +773,15 @@ class _RequesterTransactionCard extends StatelessWidget {
           // E-commerce progress tracker
           TransactionProgressBar(steps: steps),
           const SizedBox(height: 12),
+          if (payPhase != PaymentPhase.notRequired) ...[
+            _PaymentStrip(
+              phase: payPhase,
+              text: paymentSummary(payPhase, request, itemModel, payNow),
+              onPay: payPhase == PaymentPhase.awaiting ? onPay : null,
+              amount: itemModel?.price ?? 0,
+            ),
+            const SizedBox(height: 12),
+          ],
           // Quick action row
           Row(
             children: [
@@ -848,6 +881,8 @@ class _DonorTransactionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final item = _cloudToItem(itemModel);
+    final donorNow = DateTime.now();
+    final donorPhase = paymentPhase(acceptedRequest, itemModel, donorNow);
     final steps = buildTransactionStepsWithDates(
       itemStatus: item.status,
       request: acceptedRequest,
@@ -921,6 +956,15 @@ class _DonorTransactionCard extends StatelessWidget {
           if (item.status != ItemStatus.available) ...[
             const SizedBox(height: 12),
             TransactionProgressBar(steps: steps),
+          ],
+          if (donorPhase != PaymentPhase.notRequired) ...[
+            const SizedBox(height: 12),
+            _PaymentStrip(
+              phase: donorPhase,
+              text: paymentSummary(
+                  donorPhase, acceptedRequest, itemModel, donorNow),
+              amount: itemModel.price,
+            ),
           ],
           const SizedBox(height: 12),
           Row(
@@ -1095,7 +1139,9 @@ Item _cloudToItem(ItemModel data) => Item(
       ownerId: data.donorId,
       ownerName: data.ownerName,
       ownerPhone: '',
-      status: _parseStatus(data.status),
+      status: data.isReservationExpired(DateTime.now())
+          ? ItemStatus.available
+          : _parseStatus(data.status),
       swatch: const Color(0xFFF4A27F),
       pickupMethods: data.availablePickupMethods,
       address: data.areaLabel,
@@ -1104,3 +1150,60 @@ Item _cloudToItem(ItemModel data) => Item(
       price: data.price,
       imageUrl: data.imageBase64.isEmpty ? null : 'base64:${data.imageBase64}',
     );
+
+/// Baris status pembayaran di kartu transaksi (+ tombol bayar untuk peminta).
+class _PaymentStrip extends StatelessWidget {
+  const _PaymentStrip({
+    required this.phase,
+    required this.text,
+    required this.amount,
+    this.onPay,
+  });
+
+  final PaymentPhase phase;
+  final String text;
+  final int amount;
+  final VoidCallback? onPay;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final awaiting = phase == PaymentPhase.awaiting;
+    final (IconData icon, Color color) = switch (phase) {
+      PaymentPhase.paid => (Icons.check_circle_outline, p.primary),
+      PaymentPhase.expired => (Icons.timer_off_outlined, p.danger),
+      _ => (Icons.schedule_rounded, p.accentText),
+    };
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: awaiting ? p.primarySoft : p.surfaceAlt,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(text,
+                style: TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w700, color: p.text)),
+          ),
+          if (onPay != null) ...[
+            const SizedBox(width: 8),
+            ElevatedButton(
+              onPressed: onPay,
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              child: Text('Bayar ${ShareFormatter.formatRupiah(amount)}',
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

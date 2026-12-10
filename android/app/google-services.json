@@ -1,4 +1,4 @@
-{
+﻿{
   "project_info": {
     "project_number": "772093175926",
     "project_id": "pakailagi-caf56",
@@ -13,6 +13,14 @@
         }
       },
       "oauth_client": [
+        {
+          "client_id": "772093175926-6q8ca5v1babetnd528hde902th83020u.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.pakailagi.pakailagi",
+            "certificate_hash": "20251eb458406731c330a6108ed901b7320eecd8"
+          }
+        },
         {
           "client_id": "772093175926-bk31nfssb71c8j7p2qpvcbu60cca0ukc.apps.googleusercontent.com",
           "client_type": 1,
@@ -45,3 +53,4 @@
   ],
   "configuration_version": "1"
 }
+

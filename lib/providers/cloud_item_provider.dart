@@ -38,6 +38,9 @@ export '../services/user_messages.dart' show WriteOutcome;
 /// Firebase (anonim) dipastikan ada. Tombol "Coba lagi" yang meng-invalidate
 /// provider ini sekaligus mengulang proses login bila sebelumnya gagal.
 final cloudItemsStreamProvider = StreamProvider<List<ItemModel>>((ref) async* {
+  // Dibuat ulang saat akun berganti (keluar lalu masuk), supaya Beranda tidak
+  // macet pada error lama dari akun sebelumnya.
+  ref.watch(firebaseAuthStateProvider);
   final user = await ref.watch(firebaseAuthServiceProvider).ensureSignedIn();
   // Pastikan token login sudah siap sebelum kueri pertama dikirim.
   await user.getIdToken();
@@ -139,8 +142,10 @@ final myCloudRequestForItemProvider =
 
 /// Alamat lengkap barang. Hanya di-watch bila user adalah pemilik atau
 /// peminta yang diterima; selain itu rules menolak dan provider berisi error.
-final cloudItemPrivateLocationProvider =
-    StreamProvider.family<ItemPrivateLocation?, String>((ref, itemId) {
+final cloudItemPrivateLocationProvider = StreamProvider.autoDispose
+    .family<ItemPrivateLocation?, String>((ref, itemId) {
+  // Mengikuti pergantian akun agar error izin dari akun lain tidak tertinggal.
+  ref.watch(firebaseAuthStateProvider);
   final repository = ref.watch(firebaseRepositoryProvider);
   return repository.getItemPrivateLocation(itemId);
 });
@@ -251,6 +256,7 @@ class CloudItemNotifier extends StateNotifier<PublishState> {
           pickupMethods: pickupMethods,
           latitude: pickupAddress.latitude,
           longitude: pickupAddress.longitude,
+          ownerPhone: pickupAddress.phone,
         ),
         timeout: const Duration(seconds: 10),
       );
