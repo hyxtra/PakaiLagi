@@ -81,6 +81,7 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     match /profiles/{userId} {
       allow read, write: if signedIn() && uid() == userId;
+
     }
 
     // -------------------------------------------------------------------------
@@ -137,6 +138,41 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['status', 'updatedAt', 'reservedUntil'])
           && request.resource.data.status in ['available', 'reserved', 'completed'])
+        ||
+        // Pemilik boleh mengubah isi barang hanya selama masih tersedia.
+        (resource.data.donorId == uid()
+          && resource.data.status == 'available'
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.donorId == resource.data.donorId
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['title', 'category', 'description', 'imageBase64',
+                 'additionalImages', 'ownerName', 'kelurahan', 'kota',
+                 'pickupMethods', 'condition', 'listingType', 'price', 'updatedAt'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.title.size() <= 200
+          && request.resource.data.category is string
+          && request.resource.data.description is string
+          && request.resource.data.ownerName is string
+          && request.resource.data.kelurahan is string
+          && request.resource.data.kota is string
+          && request.resource.data.imageBase64 is string
+          && request.resource.data.imageBase64.size() > 0
+          && request.resource.data.imageBase64.size() < 900000
+          && validAdditionalImages(request.resource.data)
+          && (!('additionalImages' in request.resource.data)
+              || request.resource.data.additionalImages.size() == 0
+              || request.resource.data.imageBase64.size() < 175000)
+          && request.resource.data.pickupMethods is list
+          && request.resource.data.pickupMethods.size() >= 1
+          && request.resource.data.pickupMethods.size() <= 5
+          && request.resource.data.condition in ['Seperti Baru', 'Sangat Layak', 'Layak Pakai']
+          && request.resource.data.listingType in ['gratis', 'tebus_murah']
+          && request.resource.data.price is int
+          && request.resource.data.price >= 0
+          && request.resource.data.price <= 50000
+          && (request.resource.data.listingType == 'tebus_murah'
+              || request.resource.data.price == 0))
         ||
         (request.resource.data.diff(resource.data).affectedKeys()
                .hasOnly(['paid', 'updatedAt'])

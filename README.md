@@ -4,7 +4,7 @@
 
 ## About
 
-**PakaiLagi** adalah platform berbagi barang secara gratis yang mempertemukan orang yang memiliki barang layak pakai dengan orang yang membutuhkannya.
+**PakaiLagi** adalah platform yang mempertemukan orang yang memiliki barang layak pakai dengan orang yang membutuhkannya. Barang dapat ditawarkan gratis atau dengan harga tebus murah.
 
 PakaiLagi dapat digunakan oleh:
 
@@ -27,7 +27,7 @@ Tanpa wadah yang tepat, barang yang sebenarnya masih bernilai guna dapat tersimp
 
 PakaiLagi menyediakan ruang untuk:
 
-* Membagikan barang yang sudah tidak digunakan secara gratis.
+* Membagikan barang yang sudah tidak digunakan secara gratis atau dengan harga tebus murah.
 * Menemukan barang yang sedang dibutuhkan.
 * Mengatur proses pengambilan dan serah terima antara pemberi dan penerima.
 * Menunjukkan titik penjemputan secara presisi tanpa membuka alamat rumah ke semua orang.
@@ -49,14 +49,15 @@ flowchart TD
     G --> H[Selesai]
 ```
 
-### Membutuhkan Barang (direncanakan)
+### Mencari dan Mengajukan Barang
 
 ```mermaid
 flowchart TD
-    A[Buat Request] --> B[Request Dilihat Pengguna Lain]
-    B --> C[Barang Ditawarkan]
-    C --> D[Serah Terima]
-    D --> E[Selesai]
+    A[Cari barang di katalog] --> B[Buka detail barang]
+    B --> C[Ajukan pengambilan]
+    C --> D[Pemilik menerima atau menolak]
+    D --> E[Koordinasi serah terima]
+    E --> F[Pemilik menandai selesai]
 ```
 
 ## Pengambilan Barang
@@ -102,24 +103,25 @@ Pembatasan ini ditegakkan oleh Firestore Security Rules di server ([`firestore.r
 
 | Fitur | Status |
 | --- | --- |
-| Login & daftar (tampilan) | ✅ UI tersedia; autentikasi email/password belum aktif |
-| Profil pengguna | ✅ |
-| Alamat pengambilan dengan pinpoint GPS | ✅ |
-| Tambah barang dengan foto (kamera/galeri) | ✅ |
-| Hapus barang | ✅ |
-| Kategori, pencarian, filter | ✅ |
-| Detail barang | ✅ |
-| Ajukan pengambilan & pilih metode | ✅ |
-| Terima / tolak pengajuan | ✅ |
-| Buka lokasi penjemputan di Google Maps | ✅ |
-| Notifikasi aktivitas | ✅ |
-| Riwayat aktivitas (pengajuan & barang saya) | ✅ |
-| Mode offline (cache Firestore) | ✅ |
-| Mode gelap | ✅ |
-| Edit barang | 🚧 Direncanakan |
-| Tandai serah terima selesai (`COMPLETED`) | 🚧 Direncanakan |
-| Request barang yang dicari | 🚧 Direncanakan |
-| Chat pemberi & penerima | 🚧 Tampilan prototipe, belum tersimpan di server |
+| Login dan pendaftaran | Tersedia melalui Firebase Authentication: Google dan email/password, termasuk verifikasi email dan lupa kata sandi |
+| Profil pengguna | Tersedia, termasuk edit profil, foto profil, dan alamat pengambilan |
+| Alamat pengambilan dan titik GPS | Alamat lengkap privat; geocoding dari titik peta bergantung platform |
+| Tambah barang dengan foto | Kamera/galeri, hingga lima foto |
+| Edit dan hapus barang | Barang milik sendiri; edit hanya saat status tersedia |
+| Kategori, pencarian, filter, dan urutan | Tersedia di katalog |
+| Detail barang dan area peta | Alamat lengkap hanya untuk pemilik dan peminta yang pengajuannya diterima |
+| Ajukan pengambilan dan pilih metode | Antar ke Alamat dan Bertemu (COD) |
+| Terima atau tolak pengajuan | Tersedia untuk pemilik barang |
+| Tandai serah terima selesai | Pemilik dapat memperbarui status barang |
+| Chat dan notifikasi aktivitas | Disimpan di Firestore dan tampil dalam aplikasi; push notification Android tidak digunakan |
+| Riwayat aktivitas | Pengajuan dan barang milik pengguna |
+| Mode offline | Data Firestore yang pernah dimuat dapat tersedia dari cache |
+| Mode gelap dan tarik untuk refresh | Tersedia pada halaman yang mendukung data yang dapat diperbarui |
+| Permintaan barang yang sedang dicari | Belum ditemukan pada implementasi saat ini |
+
+### Pembayaran dan saldo
+
+Pembayaran tebus murah, saldo, dan penarikan hanya dicatat di dalam aplikasi. Tidak ada gateway pembayaran, verifikasi pembayaran, atau transfer bank; jangan gunakan pencatatan ini untuk transaksi uang sungguhan. Hasil uji Firestore menemukan dua kekurangan aturan terkait konsistensi catatan pembayaran dan pemeriksaan saldo; rinciannya ada di [P13](p13/P13_Review_dan_Presentasi.md).
 
 ## Status Barang
 
@@ -127,7 +129,7 @@ Pembatasan ini ditegakkan oleh Firestore Security Rules di server ([`firestore.r
 | --- | --- |
 | `available` | Barang tersedia dan dapat diajukan untuk diambil. |
 | `reserved` | Salah satu pengajuan telah diterima; barang disiapkan untuk penerima. |
-| `completed` | Proses serah terima barang telah selesai (belum dapat di-set dari aplikasi). |
+| `completed` | Pemilik menandai bahwa proses serah terima barang telah selesai. |
 
 ## Categories
 
@@ -145,9 +147,11 @@ PakaiLagi mendukung berbagai jenis barang yang masih layak digunakan, seperti:
 
 ## MVP
 
-MVP berfokus pada core flow:
+MVP berfokus pada alur inti:
 
-**Share → Find → Request → Approve → Handover**
+**Share → Find → Request → Approve → Handover → Complete**
+
+Implementasi saat ini mencakup posting gratis maupun tebus murah. Pencatatan pembayaran tebus murah, saldo, dan penarikan hanya terjadi di aplikasi; tidak ada uang sungguhan yang berpindah. Rules Firestore dan alur saldo masih memiliki temuan yang dicatat pada P13.
 
 Tiga *advanced feature* utama:
 
@@ -161,7 +165,7 @@ Dokumentasi per pertemuan: [`p4/Report.md`](p4/Report.md), [`p5/P5_Local_Data_Pe
 
 ```text
 Frontend   : Flutter (Dart), Material 3, Riverpod, go_router
-Backend    : Firebase Authentication (Anonymous)
+Backend    : Firebase Authentication (Google dan email/password)
 Database   : Cloud Firestore + Offline Persistence + Security Rules
 Media      : image_picker (foto disimpan sebagai Base64 di Firestore)
 Lokasi     : geolocator (GPS), geocoding (alamat dari koordinat),
@@ -173,18 +177,24 @@ Deployment : Android APK (flutter build apk), Web (flutter build web)
 
 ```powershell
 flutter pub get
-flutter run                          # Android (disarankan untuk demo GPS & kamera)
+flutter devices
+flutter run -d <device_id>           # pilih ID dari flutter devices
 flutter run -d chrome                # Web
-firebase deploy --only firestore     # menerapkan rules & index Firestore
 flutter analyze
 flutter test
 ```
 
-Catatan: di Web, peta dan GPS berfungsi di `localhost` atau HTTPS, tetapi alamat tidak terbaca otomatis dari titik peta sehingga diisi manual.
+Catatan: di Web, fitur lokasi memerlukan `localhost` atau HTTPS. Pengisian alamat dari koordinat tidak didukung oleh geocoding proyek ini sehingga alamat diisi manual.
+
+## Pengujian dan rilis
+
+Pada 18 Desember 2026, `flutter analyze` selesai tanpa temuan dan 207 tes Flutter lulus. Sebelas skenario Security Rules lokal diuji dengan Firestore Emulator pada project demo `demo-pakailagi`; dua skenario mengonfirmasi bahwa rules masih mengizinkan status dibayar tanpa catatan pemasukan dan penarikan tanpa validasi saldo. Temuan tersebut belum diperbaiki atau di-deploy. Rincian dan batas pengujian ada di [P13](p13/P13_Review_dan_Presentasi.md).
+
+APK release versi 1.0.0 (versionCode 1) tercatat dibuat pada 17 Desember 2026. Instalasi dan uji seluruh alur APK release pada perangkat belum dikonfirmasi.
 
 ## Status
 
-🚧 **In Development**
+**Versi proyek akhir 1.0.0**
 
 ---
 

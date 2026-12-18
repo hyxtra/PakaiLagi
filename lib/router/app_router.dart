@@ -17,6 +17,7 @@ import '../screens/post_item_screen.dart';
 import '../screens/profile_screen.dart';
 import '../screens/public_feed_screen.dart';
 import '../screens/sign_in_screen.dart';
+import '../models/item_model.dart';
 import '../widgets/scaffold_with_nav_bar.dart';
 
 /// Nama path terpusat agar pemanggilan konsisten & bebas typo.
@@ -31,6 +32,7 @@ abstract class AppRoutes {
   static const notifications = '/notifications';
 
   static String itemDetail(String id) => '/item/$id';
+  static String editItem(String id) => '/item/$id/edit';
   static String manageRequest(String id) => '/manage-request/$id';
   static const publicFeed = '/public-feed';
 
@@ -125,6 +127,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/manage-request/:itemId',
         builder: (_, state) =>
             ManageRequestScreen(itemId: state.pathParameters['itemId']!),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/item/:itemId/edit',
+        builder: (_, state) => PostItemScreen(
+          initialItem:
+              state.extra is ItemModel ? state.extra as ItemModel : null,
+        ),
       ),
       GoRoute(
         parentNavigatorKey: _rootKey,

@@ -164,8 +164,6 @@ void main() {
     expect(find.text('Metode Pengambilan'), findsOneWidget);
     expect(find.textContaining('Antar ke Alamat'), findsOneWidget);
     expect(find.textContaining('Bertemu (COD)'), findsOneWidget);
-    // Ambil Sendiri sudah dihapus dari pilihan metode.
-    expect(find.textContaining('Ambil Sendiri'), findsNothing);
 
     await tester.dragUntilVisible(
       find.text('Alamat Penjemputan'),

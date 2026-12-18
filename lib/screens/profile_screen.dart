@@ -1,10 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../business/address_privacy.dart';
+import '../business/image_compressor.dart';
+import '../models/app_user.dart';
 import '../router/app_router.dart';
 import '../widgets/pin_preview_map.dart';
 import 'location_picker_screen.dart';
@@ -93,18 +98,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: p.primary,
-                  // Inisial hanya hiasan; nama lengkap dibacakan di sebelahnya.
-                  child: ExcludeSemantics(
-                    child: Text(user?.initials ?? '?',
-                        style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: p.onPrimary)),
-                  ),
-                ),
+                _avatar(user, p, radius: 32),
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
@@ -214,6 +208,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
+  Widget _avatar(AppUser? user, AppPalette p, {required double radius}) {
+    final encoded = user?.profilePhotoBase64 ?? '';
+    if (encoded.isNotEmpty) {
+      try {
+        return CircleAvatar(
+          radius: radius,
+          backgroundColor: p.primarySoft,
+          backgroundImage: MemoryImage(base64Decode(encoded)),
+        );
+      } catch (_) {
+        // Foto lama/rusak tetap menampilkan inisial sebagai cadangan.
+      }
+    }
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: p.primary,
+      child: ExcludeSemantics(
+        child: Text(user?.initials ?? '?',
+            style: TextStyle(
+                fontSize: 22, fontWeight: FontWeight.w800, color: p.onPrimary)),
+      ),
+    );
+  }
+
   /// Konfirmasi sebelum keluar, lalu beri tahu bahwa proses berhasil.
   Future<void> _confirmSignOut() async {
     final confirmed = await showDialog<bool>(
@@ -278,14 +296,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     children: [
                       Text('Saldo',
                           style: TextStyle(fontSize: 13, color: p.textMuted)),
-                      Text(
-                        balance == null
-                            ? '–'
-                            : ShareFormatter.formatRupiah(balance),
-                        style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: p.text),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          balance == null
+                              ? '–'
+                              : ShareFormatter.formatRupiah(balance),
+                          maxLines: 1,
+                          style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: p.text),
+                        ),
                       ),
                     ],
                   ),
@@ -413,6 +436,8 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
   late final TextEditingController _kota;
   double? _latitude;
   double? _longitude;
+  String _profilePhotoBase64 = '';
+  bool _profilePhotoChanged = false;
   final Map<String, String> _errors = {};
   bool _saving = false;
 
@@ -457,6 +482,8 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
               kota: _kota.text.trim(),
               latitude: _latitude,
               longitude: _longitude,
+              profilePhotoBase64:
+                  _profilePhotoChanged ? _profilePhotoBase64 : null,
             ),
       );
       auth.updateUser(
@@ -469,6 +496,7 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
         latitude: _latitude,
         longitude: _longitude,
         clearCoordinates: !_hasPin,
+        profilePhotoBase64: _profilePhotoChanged ? _profilePhotoBase64 : null,
       );
       messenger.result(outcome,
           done: 'Profil dan alamat pengambilan berhasil disimpan',
@@ -495,6 +523,32 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
     _kota = TextEditingController(text: u?.kota ?? '');
     _latitude = u?.latitude;
     _longitude = u?.longitude;
+    _profilePhotoBase64 = u?.profilePhotoBase64 ?? '';
+  }
+
+  Future<void> _pickProfilePhoto() async {
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 65,
+      );
+      if (picked == null || !mounted) return;
+      final compressed = await ImageCompressor.compressToFit(
+        await picked.readAsBytes(),
+        maxBytes: 80000,
+      );
+      setState(() {
+        _profilePhotoBase64 = base64Encode(compressed);
+        _profilePhotoChanged = true;
+      });
+    } catch (_) {
+      if (mounted) {
+        AppMessenger.of(context)
+            .error('Foto profil tidak bisa dipilih. Coba foto lain.');
+      }
+    }
   }
 
   @override
@@ -610,10 +664,39 @@ class _EditProfileViewState extends ConsumerState<_EditProfileView> {
     final p = context.palette;
     final area =
         AddressPrivacy.areaLabel(kelurahan: _kelurahan.text, kota: _kota.text);
+    ImageProvider? profileImage;
+    if (_profilePhotoBase64.isNotEmpty) {
+      try {
+        profileImage = MemoryImage(base64Decode(_profilePhotoBase64));
+      } catch (_) {
+        profileImage = null;
+      }
+    }
     return _SubScaffold(
       title: 'Edit Profil',
       onBack: widget.onBack,
       children: [
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 34,
+              backgroundColor: p.primarySoft,
+              backgroundImage: profileImage,
+              child: profileImage == null
+                  ? Icon(Icons.person_outline, color: p.primary, size: 30)
+                  : null,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _saving ? null : _pickProfilePhoto,
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Ubah Foto Profil'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
         _LabeledField(
           label: 'Nama Lengkap',
           controller: _name,

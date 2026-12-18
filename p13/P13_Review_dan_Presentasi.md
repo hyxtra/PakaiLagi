@@ -5,6 +5,9 @@
 | Keterangan | Isi |
 | --- | --- |
 | **Nama aplikasi** | PakaiLagi |
+| **Penyusun** | Pius Petra Lovinno |
+| **NIM** | 2410101012 |
+| **Program studi** | Pemprograman Mobile |
 | **Tujuan** | Mempertemukan pemberi dan penerima barang bekas yang masih layak pakai |
 | **Platform yang dikonfigurasi** | Android dan web |
 | **Teknologi utama** | Flutter, Dart, Riverpod, Firebase Authentication, Cloud Firestore |
@@ -12,11 +15,42 @@
 
 Dokumen ini membedakan hasil pembacaan kode dan pengujian yang sudah dilakukan dari alur yang masih perlu diverifikasi.
 
+## Pembaruan Status — 17 Desember 2026
+
+Catatan ini memperbarui status setelah review 10 Desember; hasil tes pada Bagian A tetap merujuk pada tanggal review tersebut.
+
+- Kode menyediakan lupa kata sandi melalui Firebase Authentication, edit dan hapus barang milik sendiri (edit hanya saat barang `available`), serta edit foto profil.
+- Notifikasi yang digunakan adalah notifikasi dalam aplikasi yang disimpan di Firestore. Push notification Android, Firebase Messaging, dan Cloud Functions tidak digunakan; rencana deploy Functions yang memerlukan paket Blaze dibatalkan.
+- `firestore.rules` berhasil dikompilasi dan di-deploy ke project `pakailagi-caf56` pada 17 Desember. Pengujian lanjutan di Firestore Emulator memakai project demo lokal dan tidak mengubah deployment tersebut.
+- APK release `build/app/outputs/flutter-apk/app-release.apk` tercatat dibuat 17 Desember 2026 pukul 16:40. Metadata menyebut versi `1.0.0` dan versionCode `1`; salinan APK di jalur Flutter dan Gradle memiliki SHA-256 yang sama. Instalasi dan uji end-to-end terhadap APK release setelah build belum dikonfirmasi, jadi kelancaran di perangkat tidak dapat dipastikan dari build saja.
+- 207 tes pada Bagian A mencatat hasil 10 Desember. Setelah penghapusan integrasi push/dependency, `flutter analyze` dijalankan ulang pada 18 Desember dan menghasilkan `No issues found! (ran in 200.7s)`. Pada tanggal yang sama, `flutter test` menghasilkan `+207: All tests passed!`.
+
+## Pengujian Firestore Emulator — 18 Desember 2026
+
+Security Rules lokal diuji dengan Firestore Emulator menggunakan project demo `demo-pakailagi`; tidak ada deploy ke Firebase produksi dalam pengujian ini. Hasil Node test runner: **11 skenario lulus, 0 gagal**. Dua skenario sengaja memeriksa perilaku yang berpotensi menjadi celah; assertion lulus karena rules saat ini memang mengizinkan perilaku tersebut.
+
+| Skenario | Hasil yang diharapkan dan diperoleh |
+| --- | --- |
+| Membaca katalog | Pengguna login diizinkan; tanpa login ditolak. |
+| Profil | Pemilik dapat membaca dan mengubah; pengguna lain ditolak. |
+| Alamat privat barang | Pemilik dan peminta yang diterima diizinkan; peminta pending dan pengguna lain ditolak. |
+| Pengajuan | Pemilik dan peminta dapat membaca; pengguna lain ditolak. |
+| Notifikasi | Penerima dapat membaca; pengguna lain ditolak. |
+| Chat dan pesan | Peserta chat dapat membaca; pengguna lain ditolak. |
+| Perubahan status barang | Pemilik diizinkan; pengguna lain ditolak. |
+| Batch pembuatan barang dan alamat privat | Pembuatan keduanya dalam satu batch diizinkan; menerima pengajuan tanpa mengubah status barang ditolak; perubahan pengajuan dan status barang bersama diizinkan. |
+| Reservasi tebus murah kedaluwarsa | Pemilik dapat menandai pengajuan kedaluwarsa dan peminta baru dapat mengajukan; pengajuan baru sebelum batas waktu ditolak. |
+| Pembayaran dan catatan saldo | Pembaruan pengajuan, barang, dan catatan pemasukan dengan nominal sesuai diizinkan; nominal berbeda dan pembayaran setelah tenggat ditolak. |
+
+**Temuan yang perlu ditindaklanjuti:** rules mengizinkan status pengajuan/barang menjadi dibayar tanpa membuat catatan pemasukan di `walletTransactions`. Rules juga mengizinkan pencatatan penarikan positif tanpa membandingkannya dengan saldo. Jadi angka saldo yang ditampilkan belum terlindungi terhadap ketidakkonsistenan atau manipulasi oleh pengguna login. Kode aplikasi menyebut pembayaran dan saldo belum memindahkan uang sungguhan; jangan menyajikan pengujian ini sebagai bukti pembayaran nyata.
+
+Pengujian ini belum mencakup semua cabang rules, pembuatan/edit/penghapusan barang, maupun seluruh kemungkinan perubahan status. Dua temuan di atas masih terbuka dan belum diperbaiki atau di-deploy.
+
 ---
 
 ## A. Ringkasan Review Proyek
 
-PakaiLagi adalah aplikasi Flutter untuk menawarkan dan menemukan barang layak pakai, mengajukan pengambilan, dan berkoordinasi mengenai serah terima. Kode saat ini juga memiliki pilihan barang berharga sampai Rp50.000. Pilihan metode pengambilan yang benar-benar ada adalah **Antar ke Alamat** dan **Bertemu (COD)**; pilihan bernama **Ambil Sendiri** tidak ada di daftar metode saat ini. Perlu disepakati apakah kedua metode tersebut sudah sesuai dengan istilah *self-pickup* yang digunakan dalam pengarahan proyek.
+PakaiLagi adalah aplikasi Flutter untuk menawarkan dan menemukan barang layak pakai, mengajukan pengambilan, dan berkoordinasi mengenai serah terima. Kode saat ini juga memiliki pilihan barang berharga sampai Rp50.000. Metode pengambilan yang tersedia adalah **Antar ke Alamat** dan **Bertemu (COD)**.
 
 ### 1. Perbaikan yang Dilakukan
 
@@ -24,7 +58,7 @@ PakaiLagi adalah aplikasi Flutter untuk menawarkan dan menemukan barang layak pa
 |---|---|---|
 | Form menerima judul lebih dari 200 karakter, sementara `firestore.rules` membatasi judul hingga 200. | `ItemValidator.validateTitle` menolak judul terlalu panjang dengan pesan yang sesuai. | Tes batas 200 dan 201 karakter lulus; belum diuji terhadap Firestore Emulator. |
 | Timeout `awaitWrite` sebelumnya diperlakukan seolah perubahan pasti tersimpan dan akan dikirim; padahal operasi dapat masih berada pada tahap autentikasi atau pembacaan. Pesan bawaan juga dapat menyertakan teks sukses. | Pesan menyatakan hasil belum dikonfirmasi dan meminta pengguna memeriksa status sebelum mengulang. Tes memastikan timeout tidak membatalkan operasi. | Tes otomatis lulus. Timeout tetap tidak membuktikan apakah operasi akhirnya berhasil; alur pemulihan dan risiko duplikasi masih perlu diuji pada perangkat. |
-| Pencatatan pemasukan dapat dibuat ulang menggunakan ID transaksi berbeda setelah pengajuan dibayar. | Penulisan baru menggunakan ID pengajuan; rules lokal mensyaratkan ID tersebut dan perubahan status pembayaran dalam batch yang sama. | **Belum diuji dengan Firestore Emulator dan belum diterapkan ke server.** Perubahan rules ini memerlukan pembaruan aplikasi secara terkoordinasi: aplikasi lama yang memakai ID acak dapat ditolak. Riwayat lama tidak otomatis diperbaiki. |
+| Pencatatan pemasukan menggunakan ID transaksi tetap untuk mencegah entri pemasukan ganda. | Rules memeriksa ID transaksi dan kecocokan nominal. | Emulator mengonfirmasi catatan dengan nominal yang sesuai diizinkan dan nominal berbeda ditolak. Namun, emulator juga mengonfirmasi status pembayaran dapat diperbarui tanpa membuat catatan pemasukan; perlindungan transaksi masih belum utuh. |
 | Pesan pembayaran atau penarikan dapat menimbulkan kesan uang benar-benar berpindah. | Pesan menyebut pencatatan di aplikasi serta bahwa uang belum berpindah atau dikirim. | Belum ada gateway, webhook, atau transfer bank sungguhan yang ditemukan di kode. Tidak ada pengujian transaksi uang sungguhan. |
 | Memilih COD ditampilkan seolah uang sudah dibayar di tempat. | Ringkasan diubah menjadi `Bayar di tempat (COD) dipilih`. | Tes status COD lulus; serah terima dan pembayaran tunai belum diuji di perangkat. |
 | Saat pengguna membatalkan pencarian dengan Back, fokus kolom dapat tertinggal; di Beranda aplikasi juga belum memiliki pengaman keluar. | Fokus pencarian dilepas saat keyboard ditutup. Pada Android, Back dari tab lain menuju Beranda; di Beranda, pengguna menekan Back dua kali dalam 2 detik untuk keluar. | Diuji di Infinix X6739 melalui scrcpy: Back menutup keyboard, Back pertama di Beranda menampilkan pesan, Back kedua menutup aplikasi, dan Back dari tab Pesan kembali ke Beranda. Tes router dan halaman detail juga lulus. |
@@ -32,12 +66,12 @@ PakaiLagi adalah aplikasi Flutter untuk menawarkan dan menemukan barang layak pa
 ### 2. Temuan yang Masih Terbuka
 
 - Rules lokal mengizinkan pemilik mengubah status barang ke beberapa nilai tanpa memeriksa seluruh transisi bisnis di server. Perlu pengujian rules dan penguatan alur secara menyeluruh.
-- Nominal penarikan diperiksa di tampilan berdasarkan saldo yang dibaca, tetapi rules tidak memverifikasi kecukupan saldo. Pencatatan ini tidak aman untuk uang sungguhan; diperlukan backend tepercaya, integrasi penyedia pembayaran, validasi webhook, dan pembukuan atomik sebelum digunakan sebagai pembayaran nyata.
+- Emulator mengonfirmasi rules mengizinkan perubahan status menjadi dibayar tanpa catatan pemasukan dan menerima penarikan positif tanpa validasi saldo. Nominal penarikan yang ditampilkan aplikasi diperiksa di sisi aplikasi, tetapi rules tidak memastikan kecukupan saldo. Pencatatan ini tidak aman untuk uang sungguhan; perlu rancangan backend tepercaya dan pembukuan atomik sebelum digunakan untuk transaksi nyata.
 - Kedaluwarsa reservasi dijalankan dari perangkat pemilik saat aplikasi terbuka dan bergantung pada waktu perangkat. Perlu penanganan tepercaya di server jika harus berlaku tepat waktu.
 - Data profil, alamat privat, dan chat dapat tersimpan dalam cache Firestore di perangkat. Kajian risiko tersedia di [P12](../p12/P12_01_Identifikasi_Risiko.md).
 - Foto disimpan sebagai Base64 dalam dokumen barang dan katalog dibaca melalui stream tanpa paginasi; dampak ukuran unduhan dan biaya perlu diukur saat data bertambah.
 - `lib/firebase_options.dart` hanya menyediakan konfigurasi Android dan web. iOS dan desktop belum dikonfigurasi untuk inisialisasi Firebase.
-- `README.md` dan `Architecture.md` belum sepenuhnya mengikuti implementasi; `Architecture.md` merencanakan Supabase, sedangkan kode aktual memakai Firebase. `pubspec.lock` tidak dilacak Git dan CI tidak menjalankan `flutter analyze`.
+- Pada saat review 10 Desember, `README.md` dan `Architecture.md` belum sepenuhnya mengikuti implementasi Firebase. Keduanya diperbarui setelah review ini; `pubspec.lock` tetap tidak dilacak Git dan CI tidak menjalankan `flutter analyze`.
 
 ### 3. Hasil Verifikasi
 
@@ -49,7 +83,7 @@ PakaiLagi adalah aplikasi Flutter untuk menawarkan dan menemukan barang layak pa
 | `flutter build web --no-pub` | Berhasil pada pemeriksaan sebelumnya, sebelum perubahan P13; ada peringatan WebAssembly dari `geolocator_web` dan peringatan font Cupertino. Build ulang setelah P13 belum dilakukan. |
 | `flutter build apk --debug --no-pub` | Dicoba pada pemeriksaan sebelumnya, tetapi dihentikan saat Gradle masih berjalan; hasil build tidak terkonfirmasi. |
 
-Tes Flutter di atas tidak membuktikan rules Firestore, autentikasi nyata, GPS, kamera, chat antarakun, pembayaran, atau perilaku offline pada HP. Tes rules dengan emulator, deploy rules, dan UAT belum dijalankan pada review P13 ini. Tidak ada data yang dihapus atau rules yang di-deploy selama review.
+Tes Flutter di atas tidak membuktikan autentikasi nyata, GPS, kamera, chat antarakun, pembayaran sungguhan, atau perilaku offline pada HP. Uji emulator ini hanya menguji aturan akses Firestore lokal; tidak ada data yang dihapus atau rules yang di-deploy selama pengujian.
 
 ---
 
@@ -71,11 +105,11 @@ Fitur berikut **terimplementasi di kode**; keberhasilan ujung-ke-ujung pada pera
 | Menemukan barang | Beranda, pencarian, filter, pengurutan, detail barang, dan tampilan area umum. |
 | Mengajukan dan memilih penerima | Pengajuan oleh penerima serta penerimaan atau penolakan oleh pemilik. |
 | Menyelesaikan serah terima | Status barang dapat ditandai selesai melalui aplikasi. |
-| Mendukung koordinasi | Chat, notifikasi, riwayat aktivitas, lokasi, dan tautan Google Maps. |
+| Mendukung koordinasi | Chat, notifikasi dalam aplikasi berbasis Firestore, riwayat aktivitas, lokasi, dan tautan Google Maps. Push notification Android tidak dipakai. |
 
 Kode juga menyediakan masuk atau daftar dengan email dan verifikasi, masuk Google, pengelolaan profil, pilihan gratis atau tebus murah, tema terang/gelap, serta cache Firestore.
 
-Target awal pada [Architecture.md](../Architecture.md) mengarah pada alur berbagi, mencari, mengajukan, menyetujui, menyerahkan, dan menyelesaikan barang; komponen untuk alur ini tersedia dalam kode. Rancangan awal menyebut Supabase, tetapi implementasi aktual menggunakan Firebase Authentication dan Cloud Firestore. README lama menyatakan beberapa fitur masih direncanakan, sehingga perlu diperbarui setelah verifikasi langsung.
+Target awal mencakup alur berbagi, mencari, mengajukan, menyetujui, menyerahkan, dan menyelesaikan barang; komponen untuk alur ini tersedia dalam kode. Rancangan awal menyebut Supabase, tetapi implementasi aktual menggunakan Firebase Authentication dan Cloud Firestore. [README](../README.md) dan [Architecture.md](../Architecture.md) menjelaskan kondisi saat ini.
 
 Pencatatan pembayaran dan saldo yang terlihat dalam kode **belum memindahkan uang sungguhan**. Jangan mendemonstrasikannya sebagai pembayaran nyata.
 
@@ -119,11 +153,11 @@ Foto barang dikompresi dan disimpan sebagai Base64 di dokumen Firestore. Lokasi 
 
 **Temuan dan tindak lanjut:** judul lebih dari batas server sebelumnya lolos validasi form; validator diperbaiki dan tes 200/201 karakter lulus. Pembuktian terhadap rules pada emulator masih diperlukan.
 
-**UAT oleh pengguna akhir:** nama atau jumlah penguji, tanggal, skenario aktual, hasil, dan umpan balik **belum ditemukan atau belum dikonfirmasi**. Pengguna proyek perlu mengisi data nyata berikut setelah melakukan UAT:
+**Umpan balik reviewer yang diterima:** reviewer menilai UI bagus dan rapi, tidak menemukan bug, serta menyebut aplikasi berjalan lancar. Komentar ini merupakan kesan reviewer, bukan bukti bahwa seluruh aplikasi bebas bug. Nama reviewer, tanggal, perangkat, dan skenario rinci belum dicatat; UAT alur dua akun sampai serah terima juga masih perlu dilengkapi.
 
 | Penguji/peran | Tanggal & perangkat | Skenario | Hasil/temuan | Tindak lanjut |
 |---|---|---|---|---|
-| Belum diisi | Belum diisi | Posting, mencari, mengajukan, menerima, dan menyelesaikan | Belum diuji dalam P13 | Isi berdasarkan hasil nyata |
+| Reviewer (nama belum dicatat) | Belum dicatat | Penilaian UI dan kelancaran aplikasi; skenario rinci belum dicatat | UI dinilai bagus dan rapi; reviewer tidak menemukan bug dan menilai aplikasi lancar | Lengkapi identitas reviewer, tanggal, perangkat, dan UAT alur dua akun |
 
 ---
 

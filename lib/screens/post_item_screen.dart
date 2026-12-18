@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -12,10 +13,12 @@ import '../business/image_compressor.dart';
 import '../data/pickup_methods.dart';
 import '../models/app_user.dart';
 import '../models/item.dart' show ItemCondition, ListingType;
+import '../models/item_model.dart';
 import '../notifiers/item_notifier.dart';
 import '../notifiers/item_state.dart';
 import '../providers/auth_provider.dart';
 import '../providers/cloud_item_provider.dart';
+import '../repositories/firebase_repository.dart';
 import '../router/app_router.dart';
 import '../services/user_messages.dart';
 import '../theme/app_palette.dart';
@@ -48,7 +51,9 @@ import '../widgets/progress_dialog.dart';
 // =============================================================================
 
 class PostItemScreen extends ConsumerStatefulWidget {
-  const PostItemScreen({super.key});
+  const PostItemScreen({super.key, this.initialItem});
+
+  final ItemModel? initialItem;
 
   @override
   ConsumerState<PostItemScreen> createState() => _PostItemScreenState();
@@ -83,12 +88,30 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
   String _listingType = ListingType.gratis;
   final Set<String> _selectedMethods = {}; // multi-select
   final List<XFile> _pickedImages = []; // urutan pertama menjadi sampul
+  final List<String> _existingImages = [];
 
   /// Guard double-submit. State PublishLoading di provider baru terpasang
   /// SETELAH wait readAsBytes(), jadi dua ketukan cepat bisa lolos dan
   /// membuat dua dokumen. Flag lokal ini aktif sebelum wait pertama dan
   /// bertahan sampai seluruh proses (termasuk jeda 300 ms provider) selesai.
   bool _submitting = false;
+
+  int get _photoCount => _existingImages.length + _pickedImages.length;
+
+  @override
+  void initState() {
+    super.initState();
+    final item = widget.initialItem;
+    if (item == null) return;
+    _titleCtrl.text = item.title;
+    _descCtrl.text = item.description;
+    _priceCtrl.text = item.price == 0 ? '' : item.price.toString();
+    _selectedCategory = item.category;
+    _selectedCondition = item.condition;
+    _listingType = item.listingType;
+    _selectedMethods.addAll(item.availablePickupMethods);
+    _existingImages.addAll(item.allImageBase64);
+  }
 
   // ── KONDISI 5: Map error validasi per-field ──
   final Map<String, String> _validationErrors = {};
@@ -113,7 +136,7 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
   // ---------------------------------------------------------------------------
 
   Future<void> _pickImage() async {
-    if (_pickedImages.length >= ImageBase64.maxPhotoCount) {
+    if (_photoCount >= ImageBase64.maxPhotoCount) {
       AppMessenger.of(context).info('Maksimal 5 foto untuk satu barang.');
       return;
     }
@@ -146,7 +169,7 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
       // membebani memori saat dibaca dan dienkode menjadi Base64.
       if (source == ImageSource.gallery) {
         results = await ImagePicker().pickMultiImage(
-          limit: ImageBase64.maxPhotoCount - _pickedImages.length,
+          limit: ImageBase64.maxPhotoCount - _photoCount,
           maxWidth: 1024,
           maxHeight: 1024,
           imageQuality: 75,
@@ -171,7 +194,7 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
       return;
     }
     if (results.isEmpty || !mounted) return;
-    final remaining = ImageBase64.maxPhotoCount - _pickedImages.length;
+    final remaining = ImageBase64.maxPhotoCount - _photoCount;
     setState(() {
       _pickedImages.addAll(results.take(remaining));
       _validationErrors.remove('image');
@@ -180,7 +203,11 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
 
   void _removePhoto(int index) {
     setState(() {
-      _pickedImages.removeAt(index);
+      if (index < _existingImages.length) {
+        _existingImages.removeAt(index);
+      } else {
+        _pickedImages.removeAt(index - _existingImages.length);
+      }
       _validationErrors.remove('image');
     });
   }
@@ -225,7 +252,7 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
     final methodsErr = ItemValidator.validatePickupMethods(_selectedMethods);
     if (methodsErr != null) errors['methods'] = methodsErr;
 
-    if (_profile()?.hasPickupAddress != true) {
+    if (widget.initialItem == null && _profile()?.hasPickupAddress != true) {
       errors['addr'] =
           'Lengkapi alamat pengambilan di menu Profil terlebih dahulu';
     }
@@ -251,7 +278,7 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
     // Tutup keyboard agar pesan hasil dan isian yang salah tidak tertutup.
     FocusScope.of(context).unfocus();
     final isFormValid = _validateForm();
-    final hasImage = _pickedImages.isNotEmpty;
+    final hasImage = _photoCount > 0;
     if (!hasImage) {
       setState(() {
         _validationErrors['image'] = 'Foto barang wajib ditambahkan untuk post';
@@ -282,58 +309,82 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
     try {
       // Baca bytes dari XFile (kompatibel web + mobile). Login Firebase
       // dipastikan di repository lewat ensureSignedIn().
-      final selectedPhotos = [..._pickedImages];
-      // Foto dikecilkan otomatis agar muat di dokumen Firestore; pengguna tidak
-      // perlu mengatur ukuran sendiri.
-      final photoBytes = await Future.wait(selectedPhotos.map((photo) async =>
+      final newPhotos = await Future.wait(_pickedImages.map((photo) async =>
           ImageCompressor.compressToFit(await photo.readAsBytes())));
-      final notifier = ref.read(cloudItemNotifierProvider.notifier);
-      final commonArgs = (
-        title: _titleCtrl.text.trim(),
-        category: _selectedCategory!,
-        description: _descCtrl.text.trim(),
-        imageBytes: photoBytes.first,
-        ownerName: profile.name,
-        pickupAddress: profile,
-        // Urutan mengikuti daftar resmi, bukan urutan ketukan.
-        pickupMethods:
-            kPickupMethodNames.where(_selectedMethods.contains).toList(),
-        condition: _selectedCondition,
-        listingType: _listingType,
-        price: _listingType == ListingType.gratis
-            ? 0
-            : int.tryParse(_priceCtrl.text.trim()) ?? 0,
-      );
-      outcome = photoBytes.length == 1 &&
-              _selectedCondition == ItemCondition.good &&
-              _listingType == ListingType.gratis
-          ? await notifier.publishItem(
-              title: commonArgs.title,
-              category: commonArgs.category,
-              description: commonArgs.description,
-              imageBytes: commonArgs.imageBytes,
-              ownerName: commonArgs.ownerName,
-              pickupAddress: commonArgs.pickupAddress,
-              pickupMethods: commonArgs.pickupMethods,
-            )
-          : await notifier.publishItemWithPhotos(
-              title: commonArgs.title,
-              category: commonArgs.category,
-              description: commonArgs.description,
-              imageBytes: commonArgs.imageBytes,
-              additionalImageBytes: photoBytes.skip(1).toList(growable: false),
-              ownerName: commonArgs.ownerName,
-              pickupAddress: commonArgs.pickupAddress,
-              pickupMethods: commonArgs.pickupMethods,
-              condition: commonArgs.condition,
-              listingType: commonArgs.listingType,
-              price: commonArgs.price,
-            );
-      final state = ref.read(cloudItemNotifierProvider);
-      if (state is PublishError) errorMessage = state.message;
+      final currentPhotos = _existingImages
+          .map(ImageBase64.decodeOrNull)
+          .whereType<Uint8List>()
+          .toList(growable: false);
+      var photoBytes = [...currentPhotos, ...newPhotos];
+      if (photoBytes.length > 1) {
+        photoBytes = await Future.wait(
+            photoBytes.map((bytes) => ImageCompressor.compressToFit(
+                  bytes,
+                  maxBytes: ImageCompressor.maxPhotoBytes,
+                )));
+      }
+      if (photoBytes.isEmpty) {
+        throw ArgumentError('Tambahkan minimal satu foto barang.');
+      }
+      final pickupMethods =
+          kPickupMethodNames.where(_selectedMethods.contains).toList();
+      final price = _listingType == ListingType.gratis
+          ? 0
+          : int.tryParse(_priceCtrl.text.trim()) ?? 0;
+      final editing = widget.initialItem;
+      if (editing != null) {
+        outcome = await awaitWrite(
+          ref.read(firebaseRepositoryProvider).updateItemContent(
+                itemId: editing.id,
+                title: _titleCtrl.text.trim(),
+                category: _selectedCategory!,
+                description: _descCtrl.text.trim(),
+                imageBytes: photoBytes.first,
+                additionalImageBytes: photoBytes.skip(1).toList(),
+                ownerName: profile.name,
+                kelurahan: editing.kelurahan,
+                kota: editing.kota,
+                pickupMethods: pickupMethods,
+                condition: _selectedCondition,
+                listingType: _listingType,
+                price: price,
+              ),
+        );
+      } else {
+        final notifier = ref.read(cloudItemNotifierProvider.notifier);
+        outcome = photoBytes.length == 1 &&
+                _selectedCondition == ItemCondition.good &&
+                _listingType == ListingType.gratis
+            ? await notifier.publishItem(
+                title: _titleCtrl.text.trim(),
+                category: _selectedCategory!,
+                description: _descCtrl.text.trim(),
+                imageBytes: photoBytes.first,
+                ownerName: profile.name,
+                pickupAddress: profile,
+                pickupMethods: pickupMethods,
+              )
+            : await notifier.publishItemWithPhotos(
+                title: _titleCtrl.text.trim(),
+                category: _selectedCategory!,
+                description: _descCtrl.text.trim(),
+                imageBytes: photoBytes.first,
+                additionalImageBytes: photoBytes.skip(1).toList(),
+                ownerName: profile.name,
+                pickupAddress: profile,
+                pickupMethods: pickupMethods,
+                condition: _selectedCondition,
+                listingType: _listingType,
+                price: price,
+              );
+        final state = ref.read(cloudItemNotifierProvider);
+        if (state is PublishError) errorMessage = state.message;
+      }
     } catch (error) {
       errorMessage = friendlyError(error,
-          fallback: 'Gagal membaca foto. Pilih ulang foto lalu coba lagi.');
+          fallback: widget.initialItem == null
+              ? 'Gagal membaca foto. Pilih ulang foto lalu coba lagi.'
+              : 'Gagal menyimpan perubahan barang. Periksa koneksi lalu coba lagi.');
     }
 
     // Selalu dilepas, apa pun hasilnya, agar tombol tidak terkunci selamanya.
@@ -344,6 +395,16 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
     }
     if (!mounted) return;
     if (outcome != null) {
+      if (widget.initialItem != null) {
+        if (outcome == WriteOutcome.synced) {
+          messenger.success('Perubahan barang berhasil disimpan.');
+          context.pop();
+        } else {
+          messenger.info(
+              'Perubahan barang belum dikonfirmasi server. $queuedSuffix');
+        }
+        return;
+      }
       _resetForm();
       final seeAction = SnackBarAction(
         label: 'Lihat',
@@ -414,6 +475,7 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
       _listingType = ListingType.gratis;
       _selectedMethods.clear();
       _pickedImages.clear();
+      _existingImages.clear();
       _validationErrors.clear();
     });
   }
@@ -448,7 +510,7 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
                 border: Border(bottom: BorderSide(color: p.border)),
               ),
               child: Text(
-                'Posting Barang',
+                widget.initialItem == null ? 'Posting Barang' : 'Edit Barang',
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -483,7 +545,10 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
       children: [
         scaffold,
         if (isPublishing || _submitting)
-          const BlurredLoadingOverlay(message: 'Menyimpan barang...'),
+          BlurredLoadingOverlay(
+              message: widget.initialItem == null
+                  ? 'Menyimpan barang...'
+                  : 'Menyimpan perubahan...'),
       ],
     );
   }
@@ -652,9 +717,9 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
           spacing: 12,
           runSpacing: 12,
           children: [
-            for (var index = 0; index < _pickedImages.length; index++)
+            for (var index = 0; index < _photoCount; index++)
               _photoTile(p, index, isSubmitting),
-            if (_pickedImages.length < ImageBase64.maxPhotoCount)
+            if (_photoCount < ImageBase64.maxPhotoCount)
               AccessibleTap(
                 onTap: isSubmitting ? null : _pickImage,
                 label: 'Tambah foto barang. Maksimal 5 foto.',
@@ -676,7 +741,7 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
                       const SizedBox(height: 8),
                       Text('Tambah Foto',
                           style: TextStyle(color: p.textMuted, fontSize: 12)),
-                      Text('${_pickedImages.length}/5',
+                      Text('$_photoCount/5',
                           style: TextStyle(color: p.textMuted, fontSize: 11)),
                     ],
                   ),
@@ -853,12 +918,32 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
         const SizedBox(height: 20),
 
         // ── Field: Alamat Penjemputan ──
-        _label(p, 'Alamat Penjemputan', sectionKey: _sectionKeys['addr']),
-        // Alamat selalu berasal dari profil. Form menampilkan alamat lengkap
-        // ke pemilik; pengguna lain hanya melihat kelurahan & kota.
-        _pickupAddressCard(p, profile, isSubmitting),
-        if (_validationErrors['addr'] != null)
-          AppErrorText(_validationErrors['addr']!),
+        if (widget.initialItem == null) ...[
+          _label(p, 'Alamat Penjemputan', sectionKey: _sectionKeys['addr']),
+          _pickupAddressCard(p, profile, isSubmitting),
+          if (_validationErrors['addr'] != null)
+            AppErrorText(_validationErrors['addr']!),
+        ] else
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: p.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: p.border),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.location_on_outlined, color: p.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Lokasi pengambilan tetap memakai alamat pada barang ini.',
+                    style: TextStyle(color: p.textMuted, height: 1.4),
+                  ),
+                ),
+              ],
+            ),
+          ),
 
         const SizedBox(height: 28),
 
@@ -891,21 +976,26 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
                       const SizedBox(width: 12),
                       // Teks ini menjawab "sedang apa?" selama proses. Flexible +
                       // elipsis: pada font HP sangat besar teks tidak melimpah.
-                      const Flexible(
+                      Flexible(
                         child: Text(
-                          'Memposting barang…',
+                          widget.initialItem == null
+                              ? 'Memposting barang…'
+                              : 'Menyimpan perubahan…',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: const TextStyle(
                               fontSize: 16, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ],
                   )
-                : const Text(
-                    'Post',
-                    semanticsLabel: 'Post barang',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                : Text(
+                    widget.initialItem == null ? 'Post' : 'Simpan Perubahan',
+                    semanticsLabel: widget.initialItem == null
+                        ? 'Post barang'
+                        : 'Simpan perubahan barang',
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w700),
                   ),
           ),
         ),
@@ -919,7 +1009,11 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
 
   /// Pengganti pratinjau saat berkas foto tidak bisa dibuka.
   Widget _photoTile(AppPalette p, int index, bool isSubmitting) {
-    final photo = _pickedImages[index];
+    final isExisting = index < _existingImages.length;
+    final photo =
+        isExisting ? null : _pickedImages[index - _existingImages.length];
+    final existingBytes =
+        isExisting ? ImageBase64.decodeOrNull(_existingImages[index]) : null;
     final isCover = index == 0;
     return SizedBox(
       width: 104,
@@ -928,11 +1022,15 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
         fit: StackFit.expand,
         children: [
           GestureDetector(
-            onTap: isSubmitting || isCover
+            onTap: isSubmitting ||
+                    isCover ||
+                    isExisting ||
+                    _existingImages.isNotEmpty
                 ? null
                 : () => setState(() {
-                      _pickedImages.removeAt(index);
-                      _pickedImages.insert(0, photo);
+                      final photoIndex = index - _existingImages.length;
+                      _pickedImages.removeAt(photoIndex);
+                      _pickedImages.insert(0, photo!);
                     }),
             child: Container(
               decoration: BoxDecoration(
@@ -946,21 +1044,32 @@ class _PostItemScreenState extends ConsumerState<PostItemScreen> {
               child: Column(
                 children: [
                   Expanded(
-                    child: kIsWeb
-                        ? Image.network(photo.path,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => _previewError(p))
-                        : Image.file(File(photo.path),
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => _previewError(p)),
+                    child: isExisting
+                        ? (existingBytes == null
+                            ? _previewError(p)
+                            : Image.memory(existingBytes,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => _previewError(p)))
+                        : kIsWeb
+                            ? Image.network(photo!.path,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => _previewError(p))
+                            : Image.file(File(photo!.path),
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => _previewError(p)),
                   ),
                   SizedBox(
                     height: 29,
                     child: Center(
                       child: Text(
-                        isCover ? 'Sampul' : 'Jadikan sampul',
+                        isCover
+                            ? 'Sampul'
+                            : (isExisting || _existingImages.isNotEmpty
+                                ? 'Foto tambahan'
+                                : 'Jadikan sampul'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

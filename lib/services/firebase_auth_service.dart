@@ -160,6 +160,10 @@ class FirebaseAuthService {
     return user;
   }
 
+  /// Mengirim tautan reset kata sandi melalui Firebase Authentication.
+  Future<void> sendPasswordResetEmail(String email) =>
+      _auth.sendPasswordResetEmail(email: email.trim());
+
   /// Mengirim ulang email verifikasi untuk pengguna yang belum terverifikasi.
   Future<void> sendEmailVerification() async {
     final user = _auth.currentUser;
