@@ -216,6 +216,59 @@ class FirebaseRepository {
     return batch.commit();
   }
 
+  /// Memperbarui isi barang tanpa mengubah status atau alamat privatnya.
+  Future<void> updateItemContent({
+    required String itemId,
+    required String title,
+    required String category,
+    required String description,
+    required Uint8List imageBytes,
+    required List<Uint8List> additionalImageBytes,
+    required String ownerName,
+    required String kelurahan,
+    required String kota,
+    required List<String> pickupMethods,
+    required String condition,
+    required String listingType,
+    required int price,
+  }) async {
+    final allPhotos = [imageBytes, ...additionalImageBytes];
+    if (allPhotos.length > ImageBase64.maxPhotoCount) {
+      throw ArgumentError('Pilih maksimal 5 foto barang.');
+    }
+    final encoded = await Future.wait(allPhotos.map(_encodeBytesToBase64));
+    final encodedTotal =
+        encoded.fold<int>(0, (total, photo) => total + photo.length);
+    final photosTooLarge = encoded.length > 1
+        ? encoded.any(
+                (photo) => photo.length >= ImageBase64.maxPhotoEncodedLength) ||
+            encodedTotal > ImageBase64.maxGalleryEncodedLength
+        : encoded.first.length >= ImageBase64.maxEncodedLength;
+    if (photosTooLarge) {
+      throw ArgumentError('Ukuran foto terlalu besar. Pilih foto lain.');
+    }
+    await _authService.ensureSignedIn();
+    final data = <String, dynamic>{
+      'title': title,
+      'category': category,
+      'description': description,
+      'imageBase64': encoded.first,
+      'ownerName': ownerName,
+      'kelurahan': kelurahan,
+      'kota': kota,
+      'pickupMethods': pickupMethods,
+      'condition': condition,
+      'listingType': listingType,
+      'price': price,
+      'updatedAt': FieldValue.serverTimestamp(),
+      if (encoded.length > 1)
+        'additionalImages': encoded.skip(1).toList(growable: false)
+      else
+        'additionalImages': FieldValue.delete(),
+    };
+    await _firestore.collection(_itemsCollection).doc(itemId).update(data);
+  }
+
   /// UPDATE status barang melalui Cloud Firestore.
   ///
   /// Bila [from] diberikan, perubahannya harus transisi yang sah menurut
@@ -736,6 +789,7 @@ class FirebaseRepository {
           kota: data['kota'] as String? ?? '',
           latitude: (data['latitude'] as num?)?.toDouble(),
           longitude: (data['longitude'] as num?)?.toDouble(),
+          profilePhotoBase64: data['profilePhotoBase64'] as String? ?? '',
         );
       },
     );
@@ -756,6 +810,7 @@ class FirebaseRepository {
       kota: data['kota'] as String? ?? '',
       latitude: (data['latitude'] as num?)?.toDouble(),
       longitude: (data['longitude'] as num?)?.toDouble(),
+      profilePhotoBase64: data['profilePhotoBase64'] as String? ?? '',
     );
   }
 
@@ -771,6 +826,7 @@ class FirebaseRepository {
     required String kota,
     double? latitude,
     double? longitude,
+    String? profilePhotoBase64,
   }) async {
     final uid = (await _authService.ensureSignedIn()).uid;
 
@@ -783,6 +839,7 @@ class FirebaseRepository {
       'kota': kota,
       'latitude': latitude ?? FieldValue.delete(),
       'longitude': longitude ?? FieldValue.delete(),
+      if (profilePhotoBase64 != null) 'profilePhotoBase64': profilePhotoBase64,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }

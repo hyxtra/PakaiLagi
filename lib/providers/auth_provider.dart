@@ -168,6 +168,11 @@ class AuthNotifier extends StateNotifier<AppUser?> {
     await _authService!.sendEmailVerification();
   }
 
+  /// Meminta Firebase mengirim tautan pemulihan kata sandi ke alamat email.
+  Future<void> sendPasswordResetEmail(String email) async {
+    await _authService!.sendPasswordResetEmail(email);
+  }
+
   /// Membatalkan sesi yang belum diverifikasi agar pengguna bisa ganti akun.
   Future<void> cancelPendingVerification() async {
     await signOut();
@@ -205,6 +210,7 @@ class AuthNotifier extends StateNotifier<AppUser?> {
     double? latitude,
     double? longitude,
     bool clearCoordinates = false,
+    String? profilePhotoBase64,
   }) {
     final current = state;
     if (current == null) return;
@@ -218,6 +224,7 @@ class AuthNotifier extends StateNotifier<AppUser?> {
       latitude: latitude,
       longitude: longitude,
       clearCoordinates: clearCoordinates,
+      profilePhotoBase64: profilePhotoBase64,
     );
   }
 

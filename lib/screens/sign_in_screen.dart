@@ -27,6 +27,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   bool _submitted = false;
   bool _isSubmitting = false;
   bool _isGoogleSubmitting = false;
+  bool _isResettingPassword = false;
 
   /// Email yang sedang menunggu verifikasi tautan dari Firebase Auth.
   String? _pendingVerificationEmail;
@@ -70,7 +71,37 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       _isSubmitting ||
       _isGoogleSubmitting ||
       _isCheckingVerification ||
-      _isResendingVerification;
+      _isResendingVerification ||
+      _isResettingPassword;
+
+  Future<void> _resetPassword() async {
+    if (_busy) return;
+    final email = _email.text.trim();
+    if (!_emailRegex.hasMatch(email)) {
+      AppMessenger.of(context).error('Masukkan alamat email yang valid dulu.');
+      _emailFocus.requestFocus();
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final messenger = AppMessenger.of(context);
+    setState(() => _isResettingPassword = true);
+    try {
+      await ref.read(authProvider.notifier).sendPasswordResetEmail(email);
+      if (!mounted) return;
+      messenger
+          .success('Tautan untuk mengatur ulang kata sandi dikirim ke $email.');
+    } catch (error) {
+      if (!mounted) return;
+      showAppSnackBar(
+        messenger,
+        friendlyError(error,
+            fallback: 'Gagal mengirim tautan. Periksa email dan coba lagi.'),
+        isError: true,
+      );
+    } finally {
+      if (mounted) setState(() => _isResettingPassword = false);
+    }
+  }
 
   void _startResendCooldown() {
     _cooldownTimer?.cancel();
@@ -589,6 +620,24 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 return v.length < 6 ? 'Kata sandi minimal 6 karakter' : null;
               },
             ),
+
+            if (_masuk)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _busy ? null : _resetPassword,
+                  child: _isResettingPassword
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: p.primary),
+                        )
+                      : Text('Lupa kata sandi?',
+                          style: TextStyle(
+                              color: p.primary, fontWeight: FontWeight.w700)),
+                ),
+              ),
 
             Padding(
               padding: const EdgeInsets.only(top: 2, bottom: 6),

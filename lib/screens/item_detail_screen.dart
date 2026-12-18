@@ -449,23 +449,62 @@ class ItemDetailScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 10),
                     ],
-                    SizedBox(
-                      width: double.infinity,
-                      height: 54,
-                      child: ElevatedButton.icon(
-                        onPressed: () => _confirmDelete(context, ref, item),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: p.danger,
-                          foregroundColor: p.onDanger,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14)),
+                    if (available && cloudModel != null)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => context.push(
+                                AppRoutes.editItem(item.id),
+                                extra: cloudModel,
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: p.primary,
+                                minimumSize: const Size.fromHeight(52),
+                                side: BorderSide(color: p.primary),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
+                              ),
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Edit'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () =>
+                                  _confirmDelete(context, ref, item),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: p.danger,
+                                foregroundColor: p.onDanger,
+                                minimumSize: const Size.fromHeight(52),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
+                              ),
+                              icon: const Icon(Icons.delete_outline),
+                              label: const Text('Hapus'),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      SizedBox(
+                        width: double.infinity,
+                        height: 54,
+                        child: ElevatedButton.icon(
+                          onPressed: () => _confirmDelete(context, ref, item),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: p.danger,
+                            foregroundColor: p.onDanger,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                          ),
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Hapus Barang',
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.w700)),
                         ),
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('Hapus Barang',
-                            style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w700)),
                       ),
-                    ),
                   ],
                 ),
               ),

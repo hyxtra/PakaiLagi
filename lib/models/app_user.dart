@@ -14,6 +14,7 @@ class AppUser {
     this.kota = '',
     this.latitude,
     this.longitude,
+    this.profilePhotoBase64 = '',
   });
 
   final String id;
@@ -32,6 +33,9 @@ class AppUser {
   /// Koordinat GPS (opsional), ikut privat bersama alamat lengkap.
   final double? latitude;
   final double? longitude;
+
+  /// Foto profil yang disimpan kecil sebagai Base64 pada dokumen profil privat.
+  final String profilePhotoBase64;
 
   String get firstName => name.split(' ').first;
 
@@ -61,6 +65,7 @@ class AppUser {
     double? latitude,
     double? longitude,
     bool clearCoordinates = false,
+    String? profilePhotoBase64,
   }) {
     return AppUser(
       id: id,
@@ -72,6 +77,7 @@ class AppUser {
       kota: kota ?? this.kota,
       latitude: clearCoordinates ? null : latitude ?? this.latitude,
       longitude: clearCoordinates ? null : longitude ?? this.longitude,
+      profilePhotoBase64: profilePhotoBase64 ?? this.profilePhotoBase64,
     );
   }
 }

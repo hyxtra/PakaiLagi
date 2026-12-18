@@ -1,19 +1,19 @@
 # Architecture: PakaiLagi Mobile Application
 
 ## Purpose
-Membangun platform aplikasi *mobile* untuk berbagi barang yang masih layak pakai secara gratis. Aplikasi ini berfokus pada siklus MVP: **Share → Find → Request → Approve → Handover → Complete**. Data disimpan dan dikelola menggunakan infrastruktur *Backend-as-a-Service* (BaaS) Supabase, dan aplikasi dibangun menggunakan **Flutter** untuk menargetkan *build* Android APK serta distribusi Web/PWA (Progressive Web App).
+PakaiLagi mempertemukan pemberi dan penerima barang layak pakai melalui alur MVP **Share -> Find -> Request -> Approve -> Handover -> Complete**. Barang dapat ditawarkan gratis atau tebus murah. Implementasi saat ini menggunakan **Flutter** untuk Android dan web, **Firebase Authentication**, serta **Cloud Firestore**; Supabase tidak digunakan.
 
 ## Tech Stack
 *   **Frontend:** Flutter SDK + Dart
 *   **Styling:** Widget bawaan Flutter (`ThemeData`, `TextStyle`) — tanpa library styling tambahan
 *   **State Management:** Riverpod (`StateNotifierProvider`/`Notifier` untuk state UI, `FutureProvider`/`AsyncNotifierProvider` untuk data server)
 *   **Routing:** go_router (mendukung nested route, tab, dan deep link — juga kompatibel dengan Flutter Web)
-*   **Backend & Auth:** Supabase (PostgreSQL, Supabase Auth) via package `supabase_flutter`
-*   **Storage:** Supabase Storage (untuk gambar barang)
-*   **Form Validation:** Validasi manual per-field (opsional: `flutter_form_builder` bila butuh struktur lebih rapi)
-*   **Image Handling:** `image_picker` (ambil foto) + `flutter_image_compress` (kompresi sebelum upload)
-*   **Realtime (opsional):** Supabase Realtime — untuk update status `ItemRequest` otomatis di ActivityScreen tanpa perlu refresh manual
-*   **Deployment:** `flutter build apk` untuk Android, `flutter build web` untuk rilis Web/PWA (hosting di Vercel/Netlify)
+*   **Backend & Auth:** Firebase Authentication (Google dan email/password)
+*   **Database:** Cloud Firestore dan Firestore Security Rules; foto disimpan sebagai Base64 dalam dokumen
+*   **Form Validation:** Validasi input melalui validator dan aturan bisnis aplikasi
+*   **Image Handling:** `image_picker` dan package `image` untuk kompresi foto
+*   **Realtime:** Riverpod providers/notifiers dan stream Firestore
+*   **Build:** `flutter build apk --release` untuk Android dan `flutter build web` untuk web
 
 ## Code Rules
 *   Gunakan Dart dengan *null safety* diaktifkan penuh.
@@ -24,80 +24,43 @@ Membangun platform aplikasi *mobile* untuk berbagi barang yang masih layak pakai
 
 ## Main Entities (Database Models)
 
-Semua entitas berada di dalam database PostgreSQL Supabase (tidak berubah dari desain awal).
+Data aplikasi disimpan di Cloud Firestore. Dokumen dan koleksi di bawah ini mengikuti `FirebaseRepository` dan `firestore.rules`.
 
-1. **Profile**
-   *   `Id` (UUID, PK, berelasi langsung dengan `auth.users` Supabase)
-   *   `FullName` (String)
-   *   `PhoneNumber` (String, nullable)
-   *   `AvatarUrl` (String, nullable)
-   *   `CreatedAt` (Timestamp)
+1. **Profile** di `profiles/{uid}` menyimpan data profil, foto Base64, alamat, kontak, dan koordinat.
+2. **Item** di `items/{itemId}` menyimpan informasi barang, foto Base64, area umum, harga, dan status. Alamat lengkap berada di subkoleksi `items/{itemId}/private/location`.
+3. **Pickup request** di `pickupRequests/{itemId}_{uid}` menyimpan pemilik, peminta, metode, status pengajuan, dan status pembayaran.
+4. **Chat dan notifikasi** berada di `chats/{chatId}/messages/{messageId}` dan `notifications/{id}`.
+5. **Saldo** dicatat di `walletTransactions/{id}`; ini hanya catatan aplikasi, bukan uang yang berpindah.
 
-2. **Item**
-   *   `Id` (UUID, PK)
-   *   `OwnerId` (UUID, FK -> Profile.Id)
-   *   `Title` (String)
-   *   `Description` (Text)
-   *   `Category` (String)
-   *   `Status` (Enum: `AVAILABLE`, `RESERVED`, `COMPLETED`)
-   *   `ImageUrl` (String, URL dari Supabase Storage)
-   *   `CreatedAt` (Timestamp)
-
-3. **ItemRequest**
-   *   `Id` (UUID, PK)
-   *   `ItemId` (UUID, FK -> Item.Id)
-   *   `RequesterId` (UUID, FK -> Profile.Id)
-   *   `Status` (Enum: `PENDING`, `ACCEPTED`, `REJECTED`)
-   *   `DeliveryMethod` (Enum: `ANTAR_ALAMAT`, `BERTEMU_COD`)
-   *   `CreatedAt` (Timestamp)
-
-## Database Rules & Security (Supabase RLS)
-*   **Row Level Security (RLS)** harus diaktifkan untuk semua tabel.
-*   **Profile:** Pengguna hanya dapat mengedit (UPDATE) baris profil milik mereka sendiri.
-*   **Item:**
-    *   Semua pengguna yang terautentikasi (SELECT) dapat melihat barang dengan status `AVAILABLE`.
-    *   Hanya pengguna yang membuat barang (`OwnerId`) yang dapat melakukan UPDATE atau DELETE.
-*   **ItemRequest:**
-    *   Pengaju (`RequesterId`) dapat melihat dan membatalkan pengajuannya sendiri.
-    *   Pemilik barang (`OwnerId`) dapat melihat semua pengajuan terhadap barang miliknya dan melakukan UPDATE status (menerima/menolak).
+## Database Rules & Security (Firestore)
+Aturan akses ada di `firestore.rules`. Data barang dapat dibaca pengguna terautentikasi; data alamat lengkap hanya dapat dibaca pemilik dan peminta yang pengajuannya diterima. Profil dibatasi kepada pemiliknya, sedangkan pengajuan/chat/notifikasi membatasi akses berdasarkan hubungan pengguna terkait. Rules terakhir tercatat di-deploy ke project `pakailagi-caf56` pada 17 Desember 2026. Pada 18 Desember, 11 skenario lokal dijalankan dengan Firestore Emulator dan project demo `demo-pakailagi`; dua skenario menemukan rules mengizinkan status dibayar tanpa catatan pemasukan serta penarikan tanpa validasi saldo. Tidak ada rules yang di-deploy selama tes tersebut. Detail ada di [review P13](p13/P13_Review_dan_Presentasi.md).
 
 ## Frontend Screens (UI Requirements)
 
 1. **Auth Flow**
-   *   **LoginScreen:** Form email dan password.
-   *   **RegisterScreen:** Form pendaftaran (Email, Password, FullName).
+   *   Layar masuk dan pendaftaran mendukung email/password serta Google Sign-In.
+   *   Email memerlukan verifikasi; tersedia alur lupa kata sandi melalui Firebase Authentication.
 
-2. **Main Tab Navigation**
-   *   **HomeScreen:** Menampilkan daftar barang `AVAILABLE`. Memiliki kolom pencarian (*search bar*) dan filter kategori.
-   *   **PostItemScreen:** Form dengan input gambar, judul, kategori, dan deskripsi untuk membuat `Item` baru.
-   *   **ActivityScreen:** Menampilkan dua tab:
-       *   *Menunggu Persetujuan:* Daftar barang yang sedang diajukan oleh *user*.
-       *   *Barang Saya:* Daftar barang milik *user* dan status pengajuannya dari orang lain.
-   *   **ProfileScreen:** Menampilkan detail profil dan tombol *Logout*.
+2. **Navigasi tab utama**
+   *   Beranda menampilkan katalog, pencarian, filter, dan pengurutan.
+   *   Posting menyediakan form barang dengan foto.
+   *   Aktivitas menampilkan pengajuan dan barang pengguna.
+   *   Profil menyediakan edit akun, saldo tercatat, bantuan, dan keluar.
 
-3. **Detail & Action Screens**
-   *   **ItemDetailScreen:** Menampilkan informasi lengkap barang. Tombol "Ajukan Pengambilan" muncul jika *user* bukan pemilik barang.
-   *   **RequestModal:** Pop-up/layar (`showModalBottomSheet`) untuk memilih metode pengambilan (`DeliveryMethod`) sebelum mengonfirmasi pengajuan.
-   *   **ManageRequestScreen:** Halaman khusus pemilik barang untuk melihat daftar pengaju, beserta tombol "Terima" atau "Tolak".
+3. **Detail & aksi**
+   *   Detail barang menampilkan informasi barang dan aksi yang tersedia bagi pemilik atau peminta.
+   *   Pengajuan memilih metode pengambilan yang tersedia: Antar ke Alamat atau Bertemu (COD).
+   *   Pemilik dapat menerima/menolak pengajuan dan menandai barang selesai; tersedia pula chat dan notifikasi dalam aplikasi.
 
-## Core Data Operations (Supabase Client via `supabase_flutter`)
+## Operasi Data (FirebaseRepository)
 
-*   `fetchItems()`: Mengambil daftar `Item` dengan status `AVAILABLE`.
-*   `fetchItemById(id)`: Mengambil detail satu `Item` beserta informasi `Profile` dari `OwnerId`.
-*   `createItem(data)`: Kompresi gambar (`flutter_image_compress`), unggah ke Supabase Storage, lalu melakukan INSERT ke tabel `Item`.
-*   `createRequest(itemId, method)`: INSERT ke tabel `ItemRequest` dengan status `PENDING`. (Status `Item` dibiarkan TETAP `AVAILABLE` agar bisa menerima banyak pengajuan).
-*   `approveRequest(requestId, itemId)`: Memanggil fungsi RPC `approve_handover` di Supabase untuk eksekusi transaksi yang aman.
-*   `completeHandover(itemId)`: UPDATE `Item` status menjadi `COMPLETED`.
+`FirebaseRepository` membaca dan menulis data ke Cloud Firestore. Posting menyimpan foto Base64 dan alamat privat. Pengajuan, keputusan pemilik, pembayaran tercatat, pesan chat, notifikasi, dan perubahan status barang ditulis melalui repository. Katalog memakai stream Firestore dan filter/pengurutan dilakukan di aplikasi. Pencatatan pembayaran/saldo tidak memindahkan uang.
 
-## Advanced Database Operations (Supabase)
-Untuk menjaga integritas data dan mencegah *bug* logika aplikasi:
-1. **Database Transactions via RPC:** Fungsi `approve_handover(target_request_id, target_item_id)` akan membungkus 3 aksi dalam satu transaksi: mengubah status target request menjadi `ACCEPTED`, menolak sisa request lain menjadi `REJECTED`, dan mengubah status item menjadi `RESERVED`.
-2. **Storage Auto-Cleanup (Trigger):** PostgreSQL Trigger memantau tabel Item. Jika barang dihapus, trigger otomatis menghapus file gambar fisiknya di Supabase Storage.
+## Transaksi, pembayaran, dan reservasi
+Penerimaan pengajuan mengubah status pengajuan dan barang melalui batch Firestore. Barang tebus murah memiliki tenggat pembayaran lima jam; pembatalan kedaluwarsa dijalankan oleh perangkat pemilik saat aplikasi berjalan. Saldo dan pembayaran hanya berupa catatan aplikasi, bukan transaksi uang sungguhan. Emulator mengonfirmasi dua kelemahan rules: status pembayaran dapat tercatat tanpa catatan pemasukan dan penarikan tidak membandingkan jumlahnya dengan saldo. Keduanya belum diperbaiki.
 
-## PWA Considerations (Flutter Web)
-*   Konfigurasi `web/manifest.json` (nama app, icon, `display: "standalone"`, warna tema) agar Chrome menampilkan opsi "Instal" di Android.
-*   Flutter secara default menyertakan *service worker* dasar saat `flutter build web` — pastikan caching strategy sesuai kebutuhan offline-first.
-*   Hosting via Vercel/Netlify otomatis menyediakan HTTPS, memenuhi syarat wajib PWA.
+## Platform dan batasan web
+Firebase dikonfigurasi untuk Android dan web; iOS/desktop belum dikonfigurasi untuk inisialisasi Firebase. Web memerlukan localhost atau HTTPS untuk fitur lokasi. Alamat tidak otomatis di-geocode dari koordinat pada web, sehingga pengguna mengisinya manual.
 
 ## Project Structure
 
@@ -105,35 +68,30 @@ Struktur aplikasi berbasis Flutter (single-package).
 
 ```text
 pakailagi/
-├── android/                # Konfigurasi native Android (untuk build APK)
-├── web/                    # Konfigurasi Flutter Web (manifest.json, index.html)
-├── assets/                 # Gambar lokal statis, ikon aplikasi
-├── lib/
-│   ├── main.dart           # Entry point aplikasi
-│   ├── app.dart            # Root widget, setup tema & router
-│   ├── routes/
-│   │   └── app_routes.dart # Konfigurasi go_router
-│   ├── screens/
-│   │   ├── auth/
-│   │   │   ├── login_screen.dart
-│   │   │   └── register_screen.dart
-│   │   ├── home/
-│   │   │   └── home_screen.dart
-│   │   ├── post_item/
-│   │   │   └── post_item_screen.dart
-│   │   ├── activity/
-│   │   │   └── activity_screen.dart
-│   │   ├── profile/
-│   │   │   └── profile_screen.dart
-│   │   └── item_detail/
-│   │       ├── item_detail_screen.dart
-│   │       ├── request_modal.dart
-│   │       └── manage_request_screen.dart
-│   ├── widgets/             # UI reusable (PrimaryButton, AppTextField, ItemCard, StatusBadge)
-│   ├── models/              # ProfileModel, ItemModel, ItemRequestModel (fromJson/toJson)
-│   ├── providers/           # Riverpod providers (authProvider, itemsProvider, requestsProvider)
-│   ├── services/            # supabase_service.dart, auth_service.dart, item_service.dart, request_service.dart
-│   └── constants/           # Konfigurasi kategori, tema warna, pesan error
-├── pubspec.yaml             # Dependencies (supabase_flutter, flutter_riverpod, go_router, image_picker, flutter_image_compress)
-└── analysis_options.yaml    # Linting rules
++-- android/                # Konfigurasi Android
++-- web/                    # Konfigurasi Flutter Web
++-- assets/                 # Gambar dan aset aplikasi
++-- lib/
+|   +-- main.dart            # Entry point
+|   +-- router/              # Navigasi go_router
+|   +-- screens/             # Layar aplikasi
+|   +-- widgets/             # Komponen UI yang digunakan ulang
+|   +-- models/              # Model data
+|   +-- providers/           # State, stream Firestore, dan aksi UI
+|   +-- repositories/        # FirebaseRepository dan akses data
+|   +-- services/            # Autentikasi, lokasi, dan layanan pendukung
+|   +-- business/            # Aturan bisnis, filter, pemformatan
+|   +-- validators/          # Validasi input
+|   +-- data/                # Data referensi aplikasi
++-- test/                    # Tes unit dan widget
++-- firestore.rules          # Aturan akses Firestore
++-- firebase.json            # Konfigurasi Firebase CLI
++-- pubspec.yaml             # Paket Flutter/Dart
++-- analysis_options.yaml    # Aturan lint
 ```
+
+## Pengujian dan rilis
+
+Tes unit dan widget berada di `test/`. Pada 18 Desember 2026, `flutter analyze` selesai tanpa temuan dan `flutter test` melaporkan 207 tes lulus. Sebelas skenario Security Rules lokal dijalankan dengan Firestore Emulator pada project demo `demo-pakailagi`; pengujian mengungkap dua celah pencatatan saldo yang masih terbuka. Emulator lokal tidak mengubah rules di Firebase produksi. Rincian cakupan dan batas pengujian ada di [P13](p13/P13_Review_dan_Presentasi.md).
+
+APK release versi 1.0.0 (versionCode 1) tercatat dibuat pada 17 Desember 2026. Instalasi dan uji seluruh alur APK release setelah build belum dikonfirmasi.
