@@ -33,7 +33,7 @@ Data aplikasi disimpan di Cloud Firestore. Dokumen dan koleksi di bawah ini meng
 5. **Saldo** dicatat di `walletTransactions/{id}`; ini hanya catatan aplikasi, bukan uang yang berpindah.
 
 ## Database Rules & Security (Firestore)
-Aturan akses ada di `firestore.rules`. Data barang dapat dibaca pengguna terautentikasi; data alamat lengkap hanya dapat dibaca pemilik dan peminta yang pengajuannya diterima. Profil dibatasi kepada pemiliknya, sedangkan pengajuan/chat/notifikasi membatasi akses berdasarkan hubungan pengguna terkait. Rules terakhir tercatat di-deploy ke project `pakailagi-caf56` pada 17 Desember 2026. Pada 18 Desember, 11 skenario lokal dijalankan dengan Firestore Emulator dan project demo `demo-pakailagi`; dua skenario menemukan rules mengizinkan status dibayar tanpa catatan pemasukan serta penarikan tanpa validasi saldo. Tidak ada rules yang di-deploy selama tes tersebut. Detail ada di [review P13](p13/P13_Review_dan_Presentasi.md).
+Aturan akses ada di `firestore.rules`. Data barang dapat dibaca pengguna terautentikasi; data alamat lengkap hanya dapat dibaca pemilik dan peminta yang pengajuannya diterima. Profil dibatasi kepada pemiliknya, sedangkan pengajuan/chat/notifikasi membatasi akses berdasarkan hubungan pengguna terkait. Rules terakhir tercatat di-deploy ke project `pakailagi-caf56` pada 17 Desember 2026. Pada 18 Desember, 11 skenario lokal dijalankan dengan Firestore Emulator dan project demo `demo-pakailagi`; dua skenario menemukan rules mengizinkan status dibayar tanpa catatan pemasukan serta penarikan tanpa validasi saldo. Tidak ada rules yang di-deploy selama tes tersebut. Detail ada di [review P13](reviewer/p13/P13_Review_dan_Presentasi.md).
 
 ## Frontend Screens (UI Requirements)
 
@@ -70,6 +70,7 @@ Struktur aplikasi berbasis Flutter (single-package).
 pakailagi/
 +-- android/                # Konfigurasi Android
 +-- web/                    # Konfigurasi Flutter Web
++-- reviewer/               # Dokumentasi P4–P13 dan presentasi akhir
 +-- assets/                 # Gambar dan aset aplikasi
 +-- lib/
 |   +-- main.dart            # Entry point
@@ -92,6 +93,6 @@ pakailagi/
 
 ## Pengujian dan rilis
 
-Tes unit dan widget berada di `test/`. Pada 18 Desember 2026, `flutter analyze` selesai tanpa temuan dan `flutter test` melaporkan 207 tes lulus. Sebelas skenario Security Rules lokal dijalankan dengan Firestore Emulator pada project demo `demo-pakailagi`; pengujian mengungkap dua celah pencatatan saldo yang masih terbuka. Emulator lokal tidak mengubah rules di Firebase produksi. Rincian cakupan dan batas pengujian ada di [P13](p13/P13_Review_dan_Presentasi.md).
+Tes unit dan widget berada di `test/`. Pada 18 Desember 2026, `flutter analyze` selesai tanpa temuan dan `flutter test` melaporkan 207 tes lulus. Sebelas skenario Security Rules lokal dijalankan dengan Firestore Emulator pada project demo `demo-pakailagi`; pengujian mengungkap dua celah pencatatan saldo yang masih terbuka. Emulator lokal tidak mengubah rules di Firebase produksi. Rincian cakupan dan batas pengujian ada di [P13](reviewer/p13/P13_Review_dan_Presentasi.md).
 
 APK release versi 1.0.0 (versionCode 1) tercatat dibuat pada 17 Desember 2026. Instalasi dan uji seluruh alur APK release setelah build belum dikonfirmasi.

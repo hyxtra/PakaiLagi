@@ -75,3 +75,4 @@ pubspec.lock
 # Misc
 *.log
 .env*
+.codex/
