@@ -86,7 +86,7 @@ Pemberi mendaftarkan alamat pengambilan sekali di **Profil → Alamat Pengambila
 
 1. Tekan **Pinpoint Lokasi di Peta (GPS)**. Peta langsung mencari posisi GPS dengan akurasi terbaik dan menampilkan lingkaran akurasinya.
 2. Geser peta sampai pin tepat di titik penjemputan.
-3. Tekan **Pilih Titik Ini**. Alamat lengkap, kelurahan, dan kota terisi otomatis (Android/iOS).
+3. Tekan **Pilih Titik Ini**. Alamat lengkap, kelurahan, dan kota terisi otomatis pada target Android.
 4. Lengkapi nomor rumah atau RT/RW, lalu **Simpan**.
 
 Setiap barang yang di-posting memakai alamat profil ini. Siapa yang melihat apa:
@@ -105,7 +105,7 @@ Pembatasan ini ditegakkan oleh Firestore Security Rules di server ([`firestore.r
 | --- | --- |
 | Login dan pendaftaran | Tersedia melalui Firebase Authentication: Google dan email/password, termasuk verifikasi email dan lupa kata sandi |
 | Profil pengguna | Tersedia, termasuk edit profil, foto profil, dan alamat pengambilan |
-| Alamat pengambilan dan titik GPS | Alamat lengkap privat; geocoding dari titik peta bergantung platform |
+| Alamat pengambilan dan titik GPS | Alamat lengkap privat; geocoding dari titik peta pada target Android |
 | Tambah barang dengan foto | Kamera/galeri, hingga lima foto |
 | Edit dan hapus barang | Barang milik sendiri; edit hanya saat status tersedia |
 | Kategori, pencarian, filter, dan urutan | Tersedia di katalog |
@@ -121,7 +121,7 @@ Pembatasan ini ditegakkan oleh Firestore Security Rules di server ([`firestore.r
 
 ### Pembayaran dan saldo
 
-Pembayaran tebus murah, saldo, dan penarikan hanya dicatat di dalam aplikasi. Tidak ada gateway pembayaran, verifikasi pembayaran, atau transfer bank; jangan gunakan pencatatan ini untuk transaksi uang sungguhan. Hasil uji Firestore menemukan dua kekurangan aturan terkait konsistensi catatan pembayaran dan pemeriksaan saldo; rinciannya ada di [P13](p13/P13_Review_dan_Presentasi.md).
+Pembayaran tebus murah, saldo, dan penarikan hanya dicatat di dalam aplikasi. Tidak ada gateway pembayaran, verifikasi pembayaran, atau transfer bank; jangan gunakan pencatatan ini untuk transaksi uang sungguhan. Hasil uji Firestore menemukan dua kekurangan aturan terkait konsistensi catatan pembayaran dan pemeriksaan saldo; rinciannya ada di [P13](reviewer/p13/P13_Review_dan_Presentasi.md).
 
 ## Status Barang
 
@@ -159,7 +159,7 @@ Tiga *advanced feature* utama:
 2. **GPS & Lokasi** (`geolocator`, `geocoding`, `flutter_map`, `url_launcher`) — pinpoint presisi dan tombol Google Maps di Detail.
 3. **Mode Offline** (Firestore Persistence) — katalog dan riwayat tetap terbuka dari cache saat tidak ada internet.
 
-Dokumentasi per pertemuan: [`p4/Report.md`](p4/Report.md), [`p5/P5_Local_Data_Persistence.md`](p5/P5_Local_Data_Persistence.md), [`p6/P6_Review_MVP.md`](p6/P6_Review_MVP.md), [`p7/P7_Review_MVP_Lengkap.md`](p7/P7_Review_MVP_Lengkap.md).
+Dokumentasi proyek akhir P4–P13 dan presentasi disusun di folder [`reviewer`](reviewer/README.md): [`P4`](reviewer/p4/Report.md), [`P5`](reviewer/p5/P5_Local_Data_Persistence.md), [`P6`](reviewer/p6/P6_Review_MVP.md), [`P7`](reviewer/p7/P7_Review_MVP_Lengkap.md), [`P8`](reviewer/p8/P8_UIUX_Polish_Adaptivity.md), [`P9`](reviewer/p9/P9_Test_Refactor.md), [`P10`](reviewer/p10/P10_GitHub_Issues.md), [`P11`](reviewer/p11/P11_Laporan_CICD.md), [`P12`](reviewer/p12/P12_01_Identifikasi_Risiko.md), dan [`P13`](reviewer/p13/P13_Review_dan_Presentasi.md).
 
 ## Tech Stack
 
@@ -188,7 +188,7 @@ Catatan: di Web, fitur lokasi memerlukan `localhost` atau HTTPS. Pengisian alama
 
 ## Pengujian dan rilis
 
-Pada 18 Desember 2026, `flutter analyze` selesai tanpa temuan dan 207 tes Flutter lulus. Sebelas skenario Security Rules lokal diuji dengan Firestore Emulator pada project demo `demo-pakailagi`; dua skenario mengonfirmasi bahwa rules masih mengizinkan status dibayar tanpa catatan pemasukan dan penarikan tanpa validasi saldo. Temuan tersebut belum diperbaiki atau di-deploy. Rincian dan batas pengujian ada di [P13](p13/P13_Review_dan_Presentasi.md).
+Pada 18 Desember 2026, `flutter analyze` selesai tanpa temuan dan 207 tes Flutter lulus. Sebelas skenario Security Rules lokal diuji dengan Firestore Emulator pada project demo `demo-pakailagi`; dua skenario mengonfirmasi bahwa rules masih mengizinkan status dibayar tanpa catatan pemasukan dan penarikan tanpa validasi saldo. Temuan tersebut belum diperbaiki atau di-deploy. Rincian dan batas pengujian ada di [P13](reviewer/p13/P13_Review_dan_Presentasi.md).
 
 APK release versi 1.0.0 (versionCode 1) tercatat dibuat pada 17 Desember 2026. Instalasi dan uji seluruh alur APK release pada perangkat belum dikonfirmasi.
 
